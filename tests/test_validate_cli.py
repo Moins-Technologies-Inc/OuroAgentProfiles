@@ -65,6 +65,18 @@ class TestValidFixturesAndCli(ValidateProfilesTestBase):
         self.assertEqual(rc, 2)
         self.assertTrue(err.strip())
 
+    def test_unknown_cli_flag_exits_2(self) -> None:
+        root = self.make_temp_dir()
+        make_base_repo(root)
+        rc, _out, err = self.run_cli(root, ["--does-not-exist"])
+        self.assertEqual(rc, 2)
+        self.assertTrue(err.strip())
+
+    def test_default_root_exits_0_on_worktree(self) -> None:
+        rc, out, err = self.run_cli(None)
+        self.assertEqual(rc, 0, f"stdout:\n{out}\nstderr:\n{err}")
+        self.assertIn("0 profiles checked, 0 findings", out)
+
     def test_output_format_exact(self) -> None:
         root = self.make_temp_dir()
         make_base_repo(root)

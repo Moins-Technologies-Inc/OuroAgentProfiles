@@ -107,6 +107,13 @@ class TestBaseAndRequiredFiles(ValidateProfilesTestBase):
 class TestDistributionManifest(ValidateProfilesTestBase):
     """Schema validation of distribution.yaml fields."""
 
+    def test_distribution_invalid_root_list(self) -> None:
+        root = self.make_temp_dir()
+        make_base_repo(root)
+        pdir = add_valid_profile(root, "builder")
+        write_text(pdir / "distribution.yaml", "- item1\n- item2\n")
+        self.assert_has_code("DIST_INVALID_ROOT", root)
+
     def test_distribution_name_missing(self) -> None:
         root = self.make_temp_dir()
         make_base_repo(root)
@@ -116,6 +123,14 @@ class TestDistributionManifest(ValidateProfilesTestBase):
             if not line.startswith("name:")
         ) + "\n"
         write_text(pdir / "distribution.yaml", text)
+        self.assert_has_code("DIST_NAME_MISSING", root)
+
+    def test_distribution_name_non_string(self) -> None:
+        root = self.make_temp_dir()
+        make_base_repo(root)
+        pdir = add_valid_profile(root, "builder")
+        bad = valid_distribution_yaml("builder").replace("name: builder", "name: 123")
+        write_text(pdir / "distribution.yaml", bad)
         self.assert_has_code("DIST_NAME_MISSING", root)
 
     def test_distribution_name_mismatch(self) -> None:
@@ -157,6 +172,36 @@ class TestDistributionManifest(ValidateProfilesTestBase):
         write_text(pdir / "distribution.yaml", text)
         self.assert_has_code("DIST_DESCRIPTION_MISSING", root)
 
+    def test_distribution_description_whitespace_only(self) -> None:
+        root = self.make_temp_dir()
+        make_base_repo(root)
+        pdir = add_valid_profile(root, "builder")
+        bad = valid_distribution_yaml("builder").replace(
+            'description: "Profile for builder"', 'description: "   "'
+        )
+        write_text(pdir / "distribution.yaml", bad)
+        self.assert_has_code("DIST_DESCRIPTION_MISSING", root)
+
+    def test_distribution_description_non_string_number(self) -> None:
+        root = self.make_temp_dir()
+        make_base_repo(root)
+        pdir = add_valid_profile(root, "builder")
+        bad = valid_distribution_yaml("builder").replace(
+            'description: "Profile for builder"', "description: 42"
+        )
+        write_text(pdir / "distribution.yaml", bad)
+        self.assert_has_code("DIST_DESCRIPTION_MISSING", root)
+
+    def test_distribution_description_yaml_bool_true(self) -> None:
+        root = self.make_temp_dir()
+        make_base_repo(root)
+        pdir = add_valid_profile(root, "builder")
+        bad = valid_distribution_yaml("builder").replace(
+            'description: "Profile for builder"', "description: true"
+        )
+        write_text(pdir / "distribution.yaml", bad)
+        self.assert_has_code("DIST_DESCRIPTION_MISSING", root)
+
     def test_distribution_hermes_requires_missing(self) -> None:
         root = self.make_temp_dir()
         make_base_repo(root)
@@ -185,6 +230,28 @@ class TestDistributionManifest(ValidateProfilesTestBase):
             'name: builder\nversion: "0.1.0"\ndescription: "x"\nhermes_requires: ">=0.22.5"\n',
         )
         self.assert_has_code("DIST_OWNED_MISSING", root)
+
+    def test_distribution_owned_non_list(self) -> None:
+        root = self.make_temp_dir()
+        make_base_repo(root)
+        pdir = add_valid_profile(root, "builder")
+        write_text(
+            pdir / "distribution.yaml",
+            'name: builder\nversion: "0.1.0"\ndescription: "x"\nhermes_requires: ">=0.22.5"\n'
+            "distribution_owned: SOUL.md\n",
+        )
+        self.assert_has_code("DIST_OWNED_INVALID", root)
+
+    def test_distribution_owned_non_string_item(self) -> None:
+        root = self.make_temp_dir()
+        make_base_repo(root)
+        pdir = add_valid_profile(root, "builder")
+        write_text(
+            pdir / "distribution.yaml",
+            'name: builder\nversion: "0.1.0"\ndescription: "x"\nhermes_requires: ">=0.22.5"\n'
+            "distribution_owned:\n  - SOUL.md\n  - 123\n  - distribution.yaml\n",
+        )
+        self.assert_has_code("DIST_OWNED_INVALID", root)
 
     def test_distribution_owned_extra_item(self) -> None:
         root = self.make_temp_dir()
@@ -227,6 +294,13 @@ class TestSoulAndConfigRules(ValidateProfilesTestBase):
             expected_path_substr="profiles/builder/SOUL.md",
         )
 
+    def test_config_invalid_root_list(self) -> None:
+        root = self.make_temp_dir()
+        make_base_repo(root)
+        pdir = add_valid_profile(root, "builder")
+        write_text(pdir / "config.yaml", "- not-a-mapping\n")
+        self.assert_has_code("CONFIG_INVALID_ROOT", root)
+
     def test_config_system_prompt_forbidden(self) -> None:
         root = self.make_temp_dir()
         make_base_repo(root)
@@ -255,6 +329,45 @@ class TestSoulAndConfigRules(ValidateProfilesTestBase):
             root,
             expected_path_substr="profiles/reviewer/config.yaml",
             expected_line=2,
+        )
+
+    def test_config_bom_does_not_bypass_forbidden_keys(self) -> None:
+        root = self.make_temp_dir()
+        make_base_repo(root)
+        pdir = add_valid_profile(root, "builder")
+        write_bytes(
+            pdir / "config.yaml",
+            b'\xef\xbb\xbfagent:\n  system_prompt: "injected"\n  disabled_toolsets: [terminal]\n',
+        )
+        self.assert_has_code(
+            "YAML_BOM_FORBIDDEN",
+            root,
+            expected_path_substr="profiles/builder/config.yaml",
+            expected_line=1,
+        )
+
+    def test_config_dotted_system_prompt_forbidden(self) -> None:
+        root = self.make_temp_dir()
+        make_base_repo(root)
+        pdir = add_valid_profile(root, "builder")
+        write_text(pdir / "config.yaml", 'agent.system_prompt: "injected"\n')
+        self.assert_has_code(
+            "CONFIG_SYSTEM_PROMPT_FORBIDDEN",
+            root,
+            expected_path_substr="profiles/builder/config.yaml",
+            expected_line=1,
+        )
+
+    def test_config_dotted_disabled_toolsets_forbidden(self) -> None:
+        root = self.make_temp_dir()
+        make_base_repo(root)
+        pdir = add_valid_profile(root, "reviewer")
+        write_text(pdir / "config.yaml", "agent.disabled_toolsets: [terminal]\n")
+        self.assert_has_code(
+            "CONFIG_DISABLED_TOOLSETS_FORBIDDEN",
+            root,
+            expected_path_substr="profiles/reviewer/config.yaml",
+            expected_line=1,
         )
 
 
