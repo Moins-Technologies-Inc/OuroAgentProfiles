@@ -40,7 +40,7 @@ Run all checks from the repository root before tagging:
    python3 -B scripts/validate-profiles.py
    ```
 
-   Once profiles are authored (`AI-003d` and `AI-003e`), pass `--require-profiles` with the expected profile names so missing profiles fail the check.
+   Pass `--require-profiles` with all seven profile names so missing profiles fail the check.
 3. Leak guard on staged changes (also run automatically by the hub pre-commit hook):
 
    ```sh
@@ -48,7 +48,7 @@ Run all checks from the repository root before tagging:
    ```
 
 4. Confirm `git check-ignore` excludes `.env`, `auth.json`, `local/`, `memories/`, and `state.db` in every profile directory, and confirm no `__pycache__/` or `*.pyc` exists in the tree.
-5. Run the disposable-home route, refusal, and rollback checks against a temporary `HERMES_HOME` (never `~/.hermes`) once profiles are authored (plan section 1.9).
+5. Run the disposable-home route, refusal, and rollback checks against a temporary `HERMES_HOME` (never `~/.hermes`; plan section 1.9).
 
 ## Announcing `--force-config` updates
 

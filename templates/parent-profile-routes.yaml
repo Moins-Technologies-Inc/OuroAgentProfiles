@@ -1,0 +1,26 @@
+# Parent/orchestrator delegation snippet for OuroHub (plan AI-003, slice AI-003f).
+# Merge this block into the parent Hermes profile's config.yaml after enabling
+# the official advanced-delegation plugin.
+#
+# Only the six routed subagent profiles are listed below.
+# The Track 2 adversarial review profile is intentionally excluded (OQ-6 D, OQ-3 A).
+# Set delegation.max_concurrent_children locally according to host capacity.
+delegation:
+  backend: profile_routes
+  inherit_mcp_toolsets: true
+  prefix_stagger_seconds: 0
+  backends:
+    profile_routes:
+      profiles:
+        - name: plan-author
+          description: "Write and revise per-feature plans, stubs, and owner decision briefs"
+        - name: builder
+          description: "Implement scoped features and review fix rounds under strict TDD"
+        - name: reviewer
+          description: "Independent standards and correctness code and plan reviewer (Track 1)"
+        - name: researcher
+          description: "Read-only codebase inventory, architecture mapping, upstream lookup, and disposable spikes"
+        - name: docs-writer
+          description: "Author and update user docs, wiki pages, READMEs, and migration guides from observed behaviour"
+        - name: gate-runner
+          description: "Execute build-host gates, full test suites, mutation batches, flamegraphs, and static scans"
