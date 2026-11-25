@@ -1,7 +1,7 @@
-# User docs, wiki pages, READMEs, and migration guides (cheaper tier, OQ-2 B).
+# User docs, wiki pages, READMEs, and migration guides (Gemini 4 Hydrogen tier: everyday coding & agents).
 # Write scope is held by SOUL.md and the delegation brief (agent.disabled_toolsets is omitted).
 model:
   provider: "Antigravity-Tools"
-  default: "gemini-4-neon-high"
+  default: "gemini-4-hydrogen"
 skills:
   external_dirs: ["${OUROHUB_DIR}/skills"]

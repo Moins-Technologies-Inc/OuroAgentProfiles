@@ -1,8 +1,8 @@
-# Track 1 independent standards and correctness reviewer (stronger tier, OQ-2 B).
+# Track 1 independent standards and correctness reviewer (Gemini 4 Carbon tier: long-horizon & deep verification).
 # Read-only is held by SOUL.md, the delegation brief, child terminal policy,
 # and post-task orchestrator diff checks (agent.disabled_toolsets is omitted).
 model:
   provider: "Antigravity-Tools"
-  default: "gemini-4-neon-high"
+  default: "gemini-4-carbon"
 skills:
   external_dirs: ["${OUROHUB_DIR}/skills"]

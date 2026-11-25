@@ -28,7 +28,13 @@ skills:
 
 ## Provider setup and deliberate local fallback (OQ-8)
 
-Under OQ-2 B, both routed tiers (`plan-author`/`builder`/`reviewer` and `docs-writer`/`researcher`/`gate-runner`) currently pin `Antigravity-Tools/gemini-4-neon-high`.
+The six routed profiles use a three-tier Gemini 4 lineup on `Antigravity-Tools`:
+
+- **Gemini 4 Neon (`gemini-4-neon`)**: complex engineering and debugging (`plan-author`, `builder`).
+- **Gemini 4 Hydrogen (`gemini-4-hydrogen`)**: everyday coding and agents (`researcher`, `docs-writer`, `gate-runner`).
+- **Gemini 4 Carbon (`gemini-4-carbon`)**: long-horizon and deep verification (`reviewer`).
+
+`security-reviewer` has no model or provider keys and stays out of `profile_routes` in v1 (planned to link to a provider/model/authentication tag in `AI-004`).
 
 - **Default `Antigravity-Tools` route (setup guide pending `AI-003g`):** `Antigravity-Tools` is a custom provider entry targeting an OpenAI-compatible loopback endpoint served by a local desktop application running as a user service (architecture checked by the orchestrator on the owner's machine; keyless distributed custom provider entry honoured against a loopback stub in `AI-003b` Part 1). The real endpoint, developer sign-in, and two `NOT VERIFIED` items remain open until slice `AI-003g`: (1) identifying the local desktop application's source, licence, and whether each developer's use fits its terms; and (2) confirming whether `Antigravity-Tools` depends on uncommitted local changes in an installed third-party provider plugin. Assisted setup steps will be added here in `AI-003g` only after those checks pass.
 - **Deliberate local fallback (OQ-8, E216):** if you cannot use `Antigravity-Tools`, make a deliberate local edit in each installed profile's `config.yaml` (never a silent fallback) to switch `model.provider` and `model.default` to `claude-opus-5-5` or a model of your choice. Local `config.yaml` edits survive `hermes profile update` unless `--force-config` is passed (observed at runtime, spike `AI-003a`). Under E216, a developer-chosen fallback model also counts on `reviewer` (non-model edits to `reviewer`, such as rewriting `SOUL.md`, and `security-reviewer` remain excluded).
