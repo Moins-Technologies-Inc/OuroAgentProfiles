@@ -1,0 +1,36 @@
+# Committed before any profile file (plan AI-003, section 1.6).
+# Nothing a Hermes profile accumulates at run time may enter this repository.
+
+# Credentials
+auth.json
+.env
+.env.*
+.env.EXAMPLE
+
+# State, memories, sessions
+state.db*
+hermes_state.db
+response_store.db*
+memories/
+sessions/
+logs/
+plans/
+workspace/
+home/
+*_cache/
+checkpoints/
+backups/
+
+# Local overrides
+local/
+
+# Cron: only the job list is shipped
+cron/*
+!cron/jobs.json
+
+# Hidden skill state
+skills/.*
+
+# Python byte code embeds paths
+__pycache__/
+*.pyc
