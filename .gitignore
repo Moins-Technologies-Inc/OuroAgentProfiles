@@ -26,9 +26,12 @@ local/
 # Cron: only the job list is shipped
 cron/*
 !cron/jobs.json
+**/cron/*
+!**/cron/jobs.json
 
 # Hidden skill state
 skills/.*
+**/skills/.*
 
 # Python byte code embeds paths
 __pycache__/
