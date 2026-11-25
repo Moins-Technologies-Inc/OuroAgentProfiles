@@ -15,7 +15,7 @@
    Only three forms are allowed without quotes:
    - Lowercase `true` or `false`.
    - Non-negative decimal integers without leading zeros, signs, underscores, or dots (`0`, `4`, `4096`).
-   - Safe words starting with an ASCII letter followed by ASCII letters, digits, `_`, `.`, `/`, or `-`, not ending with `.`, and not a reserved word in any case (`builder`, `SOUL.md`, `Antigravity-Tools/gemini-4-neon-high`).
+   - Safe words starting with an ASCII letter followed by ASCII letters, digits, `_`, `.`, `/`, or `-`, not ending with `.`, and not a reserved word in any case (`builder`, `SOUL.md`, `Antigravity-Tools/gemini-4-neon`).
 4. **Everything else must be quoted:**
    - Strings with spaces (`"TDD code writer"`), colons or URLs (`"http://127.0.0.1:8080/v1"`), version strings (`"0.1.0"`, `">=0.22.5"`), environment templates (`"${OUROHUB_DIR}/skills"`), negative numbers, floats, dates, indicator characters (`>`, `|`, `!`, `&`, `*`, `@`, etc.), and reserved words when meant as strings.
    - Double quotes (`"..."`) allow only `\\` and `\"` escapes.
@@ -31,7 +31,7 @@
 ```yaml
 # Example profile configuration following the strict YAML subset
 model:
-  route: "Antigravity-Tools/gemini-4-neon-high"
+  route: "Antigravity-Tools/gemini-4-neon"
   base_url: "http://127.0.0.1:8080/v1"
   max_tokens: 4096
   stream: true

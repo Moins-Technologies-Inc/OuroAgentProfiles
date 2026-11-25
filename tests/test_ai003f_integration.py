@@ -35,6 +35,15 @@ ROUTED_SIX_PROFILES = (
 )
 
 EXPECTED_EXTERNAL_SKILLS_DIRS = ["${OUROHUB_DIR}/skills"]
+EXPECTED_MODEL_PROVIDER = "Antigravity-Tools"
+EXPECTED_ROUTED_MODELS: dict[str, str] = {
+    "plan-author": "gemini-4-neon",
+    "builder": "gemini-4-neon",
+    "researcher": "gemini-4-hydrogen",
+    "docs-writer": "gemini-4-hydrogen",
+    "gate-runner": "gemini-4-hydrogen",
+    "reviewer": "gemini-4-carbon",
+}
 TEMPLATE_PATH = REPO_ROOT / "templates" / "parent-profile-routes.yaml"
 GUIDE_PATH = REPO_ROOT / "docs" / "wiki" / "parent-routing.md"
 
@@ -114,6 +123,30 @@ class TestAi003fSkillsAndRoutesIntegration(ValidateProfilesTestBase):
                     EXPECTED_EXTERNAL_SKILLS_DIRS,
                     f"unexpected skills.external_dirs in {name}/config.yaml",
                 )
+
+    def test_routed_six_profiles_use_three_tier_gemini4_models(self) -> None:
+        self.assertEqual(set(EXPECTED_ROUTED_MODELS), set(ROUTED_SIX_PROFILES))
+        for name, expected_model in EXPECTED_ROUTED_MODELS.items():
+            with self.subTest(profile=name):
+                cfg = _parse_yaml_file(REPO_ROOT / "profiles" / name / "config.yaml")
+                self.assertIsInstance(cfg, dict)
+                model_cfg = cfg.get("model")
+                self.assertIsInstance(model_cfg, dict, f"missing model block in {name}/config.yaml")
+                self.assertEqual(
+                    model_cfg.get("provider"),
+                    EXPECTED_MODEL_PROVIDER,
+                    f"unexpected model.provider in {name}/config.yaml",
+                )
+                self.assertEqual(
+                    model_cfg.get("default"),
+                    expected_model,
+                    f"unexpected model.default in {name}/config.yaml",
+                )
+
+    def test_security_reviewer_has_no_model_key(self) -> None:
+        cfg = _parse_yaml_file(REPO_ROOT / "profiles" / "security-reviewer" / "config.yaml")
+        self.assertIsInstance(cfg, dict)
+        self.assertNotIn("model", cfg)
 
     def test_parent_profile_routes_template_exists_and_parses_strict_yaml(self) -> None:
         self.assertTrue(

@@ -8,17 +8,17 @@ See [AGENTS.md](AGENTS.md) for binding repository rules, [docs/wiki/README.md](d
 
 All seven profiles under `profiles/` are authored (`AI-003d` and `AI-003e`), alongside `base/SOUL.base.md`, `templates/parent-profile-routes.yaml`, wiki documentation, the static validator, and the disposable-home route test harness (`AI-003c`, `AI-003f`). Live verification (`AI-003b` Part 2), `Antigravity-Tools` setup verification, full feature-cycle dogfooding, and signed release `v1.0.0` remain pending (`AI-003g`):
 
-| Profile | Role | Tier (OQ-2 B) | Routing status | Slice / status |
+| Profile | Role | Tier / model (`Antigravity-Tools`) | Routing status | Slice / status |
 |---|---|---|---|---|
-| `plan-author` | Feature plans, stubs, and owner decision briefs | Stronger | Routed (`profile_routes`) | Authored (`AI-003e`) |
-| `builder` | Scoped implementation and fix rounds under TDD | Stronger | Routed (`profile_routes`) | Authored (`AI-003e`) |
-| `reviewer` | Independent standards and correctness review (Track 1) | Stronger | Routed (`profile_routes`) | Authored (`AI-003d`) |
-| `security-reviewer` | Adversarial second-track review (Track 2) | None (persona/skills/format only, OQ-9 B) | **Never** wired into `profile_routes` (OQ-6 D); omitted on other developers' machines (OQ-3 A) | Authored (`AI-003d`) |
-| `researcher` | Read-only inventory, mapping, and disposable spikes | Cheaper | Routed (`profile_routes`) | Authored (`AI-003d`) |
-| `docs-writer` | User docs, wiki pages, and READMEs from observed evidence | Cheaper | Routed (`profile_routes`) | Authored (`AI-003e`) |
-| `gate-runner` | Build-host gates, test suites, mutants, and evidence manifests | Cheaper | Routed (`profile_routes`) | Authored (`AI-003e`) |
+| `plan-author` | Feature plans, stubs, and owner decision briefs | Gemini 4 Neon (`gemini-4-neon`, complex engineering & debugging) | Routed (`profile_routes`) | Authored (`AI-003e`) |
+| `builder` | Scoped implementation and fix rounds under TDD | Gemini 4 Neon (`gemini-4-neon`, complex engineering & debugging) | Routed (`profile_routes`) | Authored (`AI-003e`) |
+| `reviewer` | Independent standards and correctness review (Track 1) | Gemini 4 Carbon (`gemini-4-carbon`, long-horizon & deep verification) | Routed (`profile_routes`) | Authored (`AI-003d`) |
+| `security-reviewer` | Adversarial second-track review (Track 2) | None (persona/skills/format only, OQ-9 B) | Out of `profile_routes` in v1 (OQ-6 D; tag-based provider/model/authentication binding planned in `AI-004`); omitted on other developers' machines (OQ-3 A) | Authored (`AI-003d`) |
+| `researcher` | Read-only inventory, mapping, and disposable spikes | Gemini 4 Hydrogen (`gemini-4-hydrogen`, everyday coding & agents) | Routed (`profile_routes`) | Authored (`AI-003d`) |
+| `docs-writer` | User docs, wiki pages, and READMEs from observed evidence | Gemini 4 Hydrogen (`gemini-4-hydrogen`, everyday coding & agents) | Routed (`profile_routes`) | Authored (`AI-003e`) |
+| `gate-runner` | Build-host gates, test suites, mutants, and evidence manifests | Gemini 4 Hydrogen (`gemini-4-hydrogen`, everyday coding & agents) | Routed (`profile_routes`) | Authored (`AI-003e`) |
 
-Both routed tiers currently pin `Antigravity-Tools/gemini-4-neon-high` (OQ-2 B), with a deliberate local `config.yaml` fallback to `claude-opus-5-5` or a model of the developer's choice (OQ-8; also counts on `reviewer` under E216).
+The six routed profiles use a three-tier Gemini 4 lineup on `Antigravity-Tools`: `gemini-4-neon` for complex engineering and debugging (`plan-author`, `builder`), `gemini-4-hydrogen` for everyday coding and agents (`researcher`, `docs-writer`, `gate-runner`), and `gemini-4-carbon` for long-horizon and deep verification (`reviewer`). `security-reviewer` keeps zero model/provider keys and stays out of `profile_routes` in v1 (planned to link to a provider/model/authentication tag in `AI-004`). Developers who cannot use `Antigravity-Tools` can apply a deliberate local `config.yaml` fallback to `claude-opus-5-5` or a model of their choice (OQ-8; also counts on `reviewer` under E216).
 
 ## Layout
 
