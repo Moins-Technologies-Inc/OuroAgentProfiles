@@ -1,0 +1,9 @@
+name: gate-runner
+version: "0.1.0"
+description: "Execute build-host gates, full test suites, mutation batches, flamegraphs, and static scans"
+hermes_requires: ">=0.22.5"
+env_requires:
+  - name: OUROHUB_DIR
+    description: "Path to the OuroHub checkout; expands ${OUROHUB_DIR}/skills for shared hub skills"
+    required: true
+distribution_owned: ["SOUL.md", "config.yaml", "distribution.yaml"]

@@ -1,0 +1,7 @@
+# Build-host gates, test suites, mutation batches, and flamegraphs (cheaper tier, OQ-2 B).
+# No-fix verification limits are held by SOUL.md and the delegation brief (agent.disabled_toolsets is omitted).
+model:
+  provider: "Antigravity-Tools"
+  default: "gemini-4-neon-high"
+skills:
+  external_dirs: ["${OUROHUB_DIR}/skills"]

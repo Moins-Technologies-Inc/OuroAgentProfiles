@@ -1,0 +1,7 @@
+# User docs, wiki pages, READMEs, and migration guides (cheaper tier, OQ-2 B).
+# Write scope is held by SOUL.md and the delegation brief (agent.disabled_toolsets is omitted).
+model:
+  provider: "Antigravity-Tools"
+  default: "gemini-4-neon-high"
+skills:
+  external_dirs: ["${OUROHUB_DIR}/skills"]

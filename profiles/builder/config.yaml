@@ -1,0 +1,7 @@
+# Scoped TDD implementation and review fix rounds (stronger tier, OQ-2 B).
+# File ownership and worktree limits are held by SOUL.md and the delegation brief.
+model:
+  provider: "Antigravity-Tools"
+  default: "gemini-4-neon-high"
+skills:
+  external_dirs: ["${OUROHUB_DIR}/skills"]
