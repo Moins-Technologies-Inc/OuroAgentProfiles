@@ -1,7 +1,7 @@
 # Per-feature plans, stubs, and owner decision briefs (Gemini 4 Neon tier: complex engineering & debugging).
 # Write scope is held by SOUL.md and the delegation brief (agent.disabled_toolsets is omitted).
 model:
-  provider: "Antigravity-Tools"
+  provider: "gemini"
   default: "gemini-4-neon"
 skills:
   external_dirs: ["${OUROHUB_DIR}/skills"]

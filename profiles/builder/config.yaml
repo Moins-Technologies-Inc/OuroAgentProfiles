@@ -1,7 +1,7 @@
 # Scoped TDD implementation and review fix rounds (Gemini 4 Neon tier: complex engineering & debugging).
 # File ownership and worktree limits are held by SOUL.md and the delegation brief.
 model:
-  provider: "Antigravity-Tools"
+  provider: "gemini"
   default: "gemini-4-neon"
 skills:
   external_dirs: ["${OUROHUB_DIR}/skills"]

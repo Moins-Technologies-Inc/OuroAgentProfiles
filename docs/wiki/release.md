@@ -41,18 +41,20 @@ Run all checks from the repository root before tagging:
    ```
 
    Pass `--require-profiles` with all seven profile names so missing profiles fail the check.
-3. Leak guard on staged changes (also run automatically by the hub pre-commit hook):
+3. Leak guard on staged changes and release commit range (the staged check also runs automatically in the hub pre-commit hook):
 
    ```sh
    python3 <hub checkout>/scripts/leakguard.py check --staged
+   python3 <hub checkout>/scripts/leakguard.py check --range <prev-tag>..HEAD
    ```
 
 4. Confirm `git check-ignore` excludes `.env`, `auth.json`, `local/`, `memories/`, and `state.db` in every profile directory, and confirm no `__pycache__/` or `*.pyc` exists in the tree.
-5. Run the disposable-home route, refusal, and rollback checks against a temporary `HERMES_HOME` (never `~/.hermes`; plan section 1.9).
+5. Run the disposable-home route, refusal, and rollback checks against a temporary `HERMES_HOME` (never `~/.hermes`; plan section 1.9, see [route-test.md](route-test.md)).
+6. Before cutting `v1.0.0`, complete owner-machine dogfooding with `gemini` (including live upstream model echo deferred after Anthropic 429 rate limits blocked Gate 2), bump `version:` to `"1.0.0"` across all seven `profiles/<type>/distribution.yaml` files, and create the signed tag `git tag -s v1.0.0`.
 
 ## Announcing `--force-config` updates
 
-`hermes profile update <type> -y` preserves each developer's local `config.yaml` by default (observed at runtime, spike `AI-003a`). If a release makes an intentional `config.yaml` default change:
+`hermes profile update <type> -y` preserves each developer's local `config.yaml` by default (observed at runtime, spike `AI-003a`). If a release makes an intentional `config.yaml` default change (such as switching the shipped default provider to `gemini` in `v1.0.0` or updating the Gemini 4 tier lineup):
 
 - Call it out explicitly in the release notes.
-- Remind developers that passing `--force-config` overwrites deliberate local fallback model overrides (OQ-8) so they can re-apply any local model choice afterward.
+- Remind developers that passing `--force-config` overwrites deliberate local `model.provider` and `model.default` overrides (OQ-8, E216) so they can re-apply any local provider or model choice afterward.

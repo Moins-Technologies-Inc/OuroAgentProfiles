@@ -20,11 +20,13 @@ Documented failure modes for OuroHub Hermes agent profiles (plan `AI-003`, secti
 - **Symptom:** `security-reviewer` appears in `profile_routes` or a Track 2 task is dispatched via `profile_routes`.
 - **Fix:** remove `security-reviewer` from `delegation.backends.profile_routes.profiles`. On Hermes 0.23.3, `route` metadata does not establish the serving account or profile provenance. Under OQ-6 D, `security-reviewer` stays out of `profile_routes`, Track 2 keeps today's procedure, and on other developers' machines `security-reviewer` is omitted and Track 2 escalates to the owner (OQ-3 A; requires CVP access on the reviewer's own account).
 
-## `Antigravity-Tools` provider not configured or loopback endpoint unreachable
+## `gemini` (Google AI Studio) API key missing, quota/tier rejected, or local override unreachable
 
-- **Provenance:** keyless distributed custom provider entry honoured against a loopback stub observed at runtime (`AI-003b` Part 1, stub endpoint); real unreachable-endpoint failure is **not run**; provider architecture checked by the orchestrator on the owner's machine.
-- **Symptom:** routed child fails at provider lookup or loopback HTTP connect before the model call.
-- **Fix:** start and sign into the local desktop user service once slice `AI-003g` settles the setup guide, or make a deliberate local `config.yaml` edit in each installed profile to use `claude-opus-5-5` or a model of your choice (OQ-8; never a silent fallback; counts on `reviewer` under E216).
+- **Provenance:** canonical Hermes 0.23.3 provider ID `gemini` (`GOOGLE_API_KEY` / `GEMINI_API_KEY`) read from `hermes_cli/auth.py:185`; local `config.yaml` override preservation across `hermes profile update` observed at runtime (spike `AI-003a`); live Google AI Studio auth/quota responses deferred to dogfooding with `gemini` (Gate 2 live upstream echo was blocked by Anthropic 429 rate limits).
+- **Symptom:** routed child fails credential lookup (`GEMINI_API_KEY` or `GOOGLE_API_KEY` missing), receives an API tier/quota or HTTP 429 error (for example, calling `gemini-4-neon` or `gemini-4-carbon` with a free-tier-only key), or fails to connect to a locally configured provider override.
+- **Fix:**
+  - For the shipped default (`provider: "gemini"`): configure `GEMINI_API_KEY` or `GOOGLE_API_KEY` with `hermes auth add gemini` (shared via `~/.hermes/auth.json`), `hermes -p <name> auth add gemini`, or the profile's local `.env`. Ensure the key is on a paid Google AI Studio API tier for `gemini-4-neon` (`plan-author`, `builder`) and `gemini-4-carbon` (`reviewer`); `gemini-4-hydrogen` (`researcher`, `docs-writer`, `gate-runner`) works on free or paid tiers.
+  - For a deliberate local fallback or provider override (OQ-8, E216): edit `model.provider` and `model.default` in each installed profile's `config.yaml` (for example, `claude-opus-5-5`, another configured Hermes provider, or a local OpenAI-compatible provider), verify credentials or reachability for that provider, and never rely on a silent fallback. Local `config.yaml` edits survive `hermes profile update` unless `--force-config` is passed, and developer-chosen fallback models also count on `reviewer` under E216.
 
 ## Read-only subagent modifies repository files
 
@@ -40,7 +42,7 @@ Documented failure modes for OuroHub Hermes agent profiles (plan `AI-003`, secti
 
 ## Session schema mismatch after editing `delegation.backend`
 
-- **Provenance:** read from Hermes 0.23.3 source and docs, not run (`AI-003b` Part 2 pending for live `/delegation ... --now`).
+- **Provenance:** read from Hermes 0.23.3 source and docs; live `/delegation ... --now` verification deferred to dogfooding with `gemini` (`AI-003b` Part 2 live upstream echo was blocked by Anthropic 429 rate limits during Gate 2, while live unlisted-profile refusal was observed).
 - **Symptom:** parent session rejects the `profile` parameter after `delegation.backend` was changed mid-session because the session's pinned tool schema has not been rebuilt.
 - **Fix:** start a fresh session (`/new`) or apply live with `/delegation profile_routes --now` (one parent prompt-cache miss). Restart the gateway (`hermes gateway restart`) if active.
 

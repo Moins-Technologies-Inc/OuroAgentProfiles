@@ -11,7 +11,7 @@ hermes plugins install advanced-delegation --enable
 ```
 
 - **Provenance:** plugin installation, enablement, and fail-closed refusal when disabled were **observed at runtime** in spike `AI-003a` (v1.2.0, `NousResearch/hermes-official-plugins`, `requires_hermes: ">=0.22.5"`, zero external Python dependencies).
-- **Open check:** upstream plugin licence inspection remains `NOT VERIFIED` (`AI-003b` Part 1 manual check).
+- **Licence (validated):** **MIT License** (`NousResearch/hermes-official-plugins`, cleared for commercial internal use).
 
 ## 2. Apply `templates/parent-profile-routes.yaml`
 
@@ -23,10 +23,10 @@ hermes delegation config --show
 
 Key settings in `templates/parent-profile-routes.yaml`:
 
-- `delegation.backend: profile_routes`: activates per-task routing by profile name (observed at runtime against a loopback stub in spike `AI-003a`; live upstream call is `not run`, `AI-003b` Part 2 pending). When `advanced-delegation` is missing or disabled, Hermes fails closed with `0` wire calls rather than falling back to `default`.
+- `delegation.backend: profile_routes`: activates per-task routing by profile name (observed at runtime against a loopback stub in spike `AI-003a`; live unlisted-profile refusal observed in Gate 2, while live upstream model echo in `AI-003b` Part 2 was blocked by Anthropic 429 rate limits and deferred to dogfooding with `gemini`). When `advanced-delegation` is missing or disabled, Hermes fails closed with `0` wire calls rather than falling back to `default`.
 - `delegation.inherit_mcp_toolsets: true`: lets routed children inherit the parent's `codebase-memory` MCP tools in single-profile CLI mode (read from Hermes 0.23.3 source, not run). Routed children do not connect MCP servers declared only in a child profile's `mcp.json`, so all profiles omit `mcp.json` and `codebase-memory` stays configured on the parent profile.
 - `delegation.prefix_stagger_seconds: 0`: default off; may be raised locally (`0..60`) for prompt-cache warm-up on homogeneous same-profile batches (read from docs, not run).
-- `delegation.backends.profile_routes.profiles`: explicit allowlist of the six routed profiles (`plan-author`, `builder`, `reviewer`, `researcher`, `docs-writer`, `gate-runner`). Their `config.yaml` files pin a three-tier Gemini 4 lineup on `Antigravity-Tools`: `gemini-4-neon` (`plan-author`, `builder`), `gemini-4-hydrogen` (`researcher`, `docs-writer`, `gate-runner`), and `gemini-4-carbon` (`reviewer`). Missing or unlisted profiles are refused individually (`status: "error"`, `api_calls: 0`, `route.refused: true`) while valid siblings still run (observed at runtime in spike `AI-003a`, loopback stub).
+- `delegation.backends.profile_routes.profiles`: explicit allowlist of the six routed profiles (`plan-author`, `builder`, `reviewer`, `researcher`, `docs-writer`, `gate-runner`). Their `config.yaml` files pin a three-tier Gemini 4 lineup on Google AI Studio (`provider: "gemini"`): `gemini-4-neon` (`plan-author`, `builder`), `gemini-4-hydrogen` (`researcher`, `docs-writer`, `gate-runner`), and `gemini-4-carbon` (`reviewer`). Missing or unlisted profiles are refused individually (`status: "error"`, `api_calls: 0`, `route.refused: true`) while valid siblings still run (observed at runtime in spike `AI-003a`, loopback stub; live unlisted-profile refusal observed in Gate 2).
 - `delegation.max_concurrent_children`: intentionally omitted from the shared template because the shared slot cap is a local host setting.
 
 ## 3. Why `security-reviewer` stays out of `profile_routes` in v1
@@ -65,10 +65,10 @@ None of the seven profiles ships a `skills/` directory or copies skills from Our
 
 ### Activation
 
-`delegate_task`'s tool schema (including the `profile` allowlist enum) is pinned in the parent session's cached prompt prefix (read from Hermes 0.23.3 source and docs, not run in `AI-003b` Part 2 yet). After changing `delegation.backend` or the allowlist:
+`delegate_task`'s tool schema (including the `profile` allowlist enum) is pinned in the parent session's cached prompt prefix (read from Hermes 0.23.3 source and docs; live verification deferred to dogfooding with `gemini` after Anthropic 429 rate limits blocked Gate 2). After changing `delegation.backend` or the allowlist:
 
 - Start a fresh session (`/new` or a new `hermes chat`) to pick up the updated schema without a mid-session cache miss, or
-- Apply live inside the current session with `/delegation profile_routes --now` (incurs one parent prompt-cache miss; read from docs, not run in `AI-003b` Part 2 yet).
+- Apply live inside the current session with `/delegation profile_routes --now` (incurs one parent prompt-cache miss; read from docs, deferred to dogfooding with `gemini`).
 - Restart the gateway (`hermes gateway restart`) if a gateway is running.
 
 ### Rollback
@@ -81,5 +81,5 @@ None of the seven profiles ships a `skills/` directory or copies skills from Our
   ```
 
   This persists `default` on disk and works even if `advanced-delegation` is disabled.
-- **In-chat rollback (read from docs, not run live in `AI-003b` Part 2 yet):** run `/delegation default` (applies on `/new`) or `/delegation default --now` (applies on the next turn with one parent prompt-cache miss).
+- **In-chat rollback (read from docs, deferred to dogfooding with `gemini`):** run `/delegation default` (applies on `/new`) or `/delegation default --now` (applies on the next turn with one parent prompt-cache miss).
 - Restart the gateway (`hermes gateway restart`) if a gateway is active.

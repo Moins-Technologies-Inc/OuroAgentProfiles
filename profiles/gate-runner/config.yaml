@@ -1,7 +1,7 @@
 # Build-host gates, test suites, mutation batches, and flamegraphs (Gemini 4 Hydrogen tier: everyday coding & agents).
 # No-fix verification limits are held by SOUL.md and the delegation brief (agent.disabled_toolsets is omitted).
 model:
-  provider: "Antigravity-Tools"
+  provider: "gemini"
   default: "gemini-4-hydrogen"
 skills:
   external_dirs: ["${OUROHUB_DIR}/skills"]
