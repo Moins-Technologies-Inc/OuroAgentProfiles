@@ -1,0 +1,9 @@
+name: security-reviewer
+version: "0.1.0"
+description: "Adversarial second independent security reviewer (Track 2; persona, skills, and result format only, never routed)"
+hermes_requires: ">=0.22.5"
+env_requires:
+  - name: OUROHUB_DIR
+    description: "Path to the OuroHub checkout; expands ${OUROHUB_DIR}/skills for shared hub skills"
+    required: true
+distribution_owned: ["SOUL.md", "config.yaml", "distribution.yaml"]

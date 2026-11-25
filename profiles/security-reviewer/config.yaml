@@ -1,0 +1,5 @@
+# Track 2 adversarial security reviewer: persona, skills, and result format only (OQ-9 B).
+# Never wired into profile_routes (OQ-6 D) and omitted on other developers' machines (OQ-3 A).
+# Model, provider, fallback, and delegation keys are intentionally omitted.
+skills:
+  external_dirs: ["${OUROHUB_DIR}/skills"]
