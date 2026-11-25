@@ -9,3 +9,4 @@ Note: no profile distributions under `profiles/` are authored yet. Profiles arri
 - [onboarding.md](onboarding.md): prerequisites, installing from the hub checkout, shared skills configuration (OQ-5 A), provider setup and deliberate local fallback (OQ-8), and local overrides.
 - [release.md](release.md): semantic versions, signed tags, synchronizing `distribution.yaml`, persona proposals (OQ-7 A), and pre-release checks.
 - [troubleshooting.md](troubleshooting.md): documented failure modes with explicit provenance (observed at runtime, read from Hermes 0.23.3 source/docs, or not run).
+- [route-test.md](route-test.md): disposable-home integration route test (`scripts/test-disposable-routes.py`), isolation invariants, and safety prerequisites.

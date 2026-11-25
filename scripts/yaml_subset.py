@@ -1,4 +1,8 @@
-"""Strict YAML subset parser for OuroAgentProfiles (stdlib only)."""
+"""Strict YAML subset parser for OuroAgentProfiles (stdlib only).
+
+Rejects anything outside the narrow config/manifest subset so a document that
+a real YAML 1.1 or 1.2 parser would read differently or refuse never passes.
+"""
 
 from __future__ import annotations
 
@@ -9,6 +13,23 @@ from typing import Any
 INT_RE = re.compile(r"^-?(?:0|[1-9]\d*)$")
 FLOAT_RE = re.compile(r"^-?(?:0|[1-9]\d*)\.\d+$")
 BLOCK_SCALAR_RE = re.compile(r"^[|>][+-]?\d*$")
+LINE_SPLIT_RE = re.compile(r"\r\n|\n")
+
+YAML11_SPECIAL_WORDS = frozenset({"yes", "no", "on", "off", "y", "n"})
+CASED_BOOL_NULL_WORDS = frozenset({"true", "false", "null"})
+SPECIAL_NUM_RE = re.compile(
+    r"^(?:"
+    r"0[xX][0-9A-Fa-f_]+"
+    r"|0[oO][0-7_]+"
+    r"|0[bB][01_]+"
+    r"|[+-]?0[0-9_]+"
+    r"|\+[0-9][0-9_.]*"
+    r"|[+-]?(?:[0-9][0-9_]*\.[0-9_]*|\.[0-9][0-9_]*|[0-9][0-9_]*)[eE][+-]?[0-9_]+"
+    r"|[+-]?\.(?:inf|Inf|INF|nan|NaN|NAN)"
+    r"|[+-]?\.[0-9][0-9_]*"
+    r"|[+-]?[0-9][0-9_]*_[0-9_]*"
+    r")$"
+)
 
 
 @dataclass(frozen=True)
@@ -31,13 +52,40 @@ class YamlError(Exception):
         self.message = message
 
 
+def split_lines_strict(text: str) -> list[str]:
+    """Split text strictly on \\r\\n or \\n (never on \\x0b, \\x0c, \\u2028, etc.)."""
+    if not text:
+        return []
+    lines = LINE_SPLIT_RE.split(text)
+    if lines and lines[-1] == "":
+        lines.pop()
+    return lines
+
+
+def _check_control_chars(raw: str, lineno: int) -> None:
+    """Reject bare CR, C0/C1 controls (except tab checked separately), and Unicode separators."""
+    for ch in raw:
+        code = ord(ch)
+        if ch == "\r" or (code < 0x20 and ch != "\t") or (0x7F <= code <= 0x9F) or ch in ("\u2028", "\u2029"):
+            raise YamlError(
+                lineno,
+                "YAML_CONTROL_CHAR",
+                "disallowed control or line-separator character in YAML",
+            )
+
+
 def _strip_comment_and_check_tabs(raw: str, lineno: int) -> str:
-    """Strip inline comments outside quotes; reject tabs and unclosed quotes."""
+    """Strip inline comments outside quotes; reject tabs anywhere outside quotes."""
     in_single = False
     in_double = False
     escaped = False
+    in_comment = False
     out: list[str] = []
     for idx, ch in enumerate(raw):
+        if in_comment:
+            if ch == "\t":
+                raise YamlError(lineno, "YAML_TAB_INDENT", "tabs are forbidden in YAML")
+            continue
         if in_double:
             out.append(ch)
             if escaped:
@@ -55,7 +103,8 @@ def _strip_comment_and_check_tabs(raw: str, lineno: int) -> str:
         if ch == "\t":
             raise YamlError(lineno, "YAML_TAB_INDENT", "tabs are forbidden in YAML")
         if ch == "#" and (idx == 0 or raw[idx - 1] == " "):
-            break
+            in_comment = True
+            continue
         if ch == '"':
             in_double = True
         elif ch == "'":
@@ -68,14 +117,16 @@ def _strip_comment_and_check_tabs(raw: str, lineno: int) -> str:
 
 def _preprocess_yaml(text: str) -> list[tuple[int, int, str]]:
     """Return non-empty (lineno, indent, stripped_text) tuples."""
+    if text.startswith("\ufeff"):
+        raise YamlError(1, "YAML_BOM_FORBIDDEN", "UTF-8 BOM is forbidden in YAML")
     result: list[tuple[int, int, str]] = []
-    for lineno, raw_line in enumerate(text.splitlines(), start=1):
-        raw = raw_line.rstrip("\r")
-        stripped = raw.strip()
+    for lineno, raw in enumerate(split_lines_strict(text), start=1):
+        _check_control_chars(raw, lineno)
+        stripped = raw.strip(" \t")
         if stripped in ("---", "...") or raw.startswith("--- ") or raw.startswith("... "):
             raise YamlError(lineno, "YAML_MULTI_DOC", "multi-document markers are not supported")
         cleaned = _strip_comment_and_check_tabs(raw, lineno)
-        if not cleaned.strip():
+        if not cleaned.strip(" "):
             continue
         indent = len(cleaned) - len(cleaned.lstrip(" "))
         content = cleaned[indent:].rstrip(" ")
@@ -128,7 +179,7 @@ def _parse_single_quoted(raw: str, lineno: int) -> str:
 
 
 def _parse_flow_sequence(raw: str, lineno: int) -> YamlNode:
-    """Parse a single-line flat flow sequence of scalars."""
+    """Parse a single-line flat flow sequence of scalars (reject mappings/nesting)."""
     if not raw.endswith("]"):
         raise YamlError(lineno, "YAML_UNSUPPORTED_FLOW", "unclosed or multiline flow sequence")
     inner = raw[1:-1].strip()
@@ -139,7 +190,7 @@ def _parse_flow_sequence(raw: str, lineno: int) -> YamlNode:
     in_single = False
     in_double = False
     escaped = False
-    for ch in inner:
+    for idx, ch in enumerate(inner):
         if in_double:
             buf.append(ch)
             if escaped:
@@ -156,6 +207,14 @@ def _parse_flow_sequence(raw: str, lineno: int) -> YamlNode:
             continue
         if ch in ("[", "]", "{", "}"):
             raise YamlError(lineno, "YAML_UNSUPPORTED_FLOW", "nested flow collections are not supported")
+        if ch == ":" and (idx + 1 == len(inner) or inner[idx + 1] in (" ", ",")):
+            raise YamlError(
+                lineno,
+                "YAML_UNSUPPORTED_FLOW",
+                "flow mapping pair inside flow sequence is not supported; quote scalar or use block syntax",
+            )
+        if ch == "#" and idx > 0 and inner[idx - 1] == " ":
+            raise YamlError(lineno, "YAML_UNSUPPORTED_FLOW", "unquoted ' #' inside flow sequence")
         if ch == '"':
             in_double = True
             buf.append(ch)
@@ -199,8 +258,33 @@ def _parse_scalar(raw: str, lineno: int, *, allow_flow_seq: bool = True) -> Yaml
         return YamlNode(_parse_double_quoted(val, lineno), lineno)
     if val[0] == "'":
         return YamlNode(_parse_single_quoted(val, lineno), lineno)
-    if val[0] in ("@", "`", "?", "%"):
-        raise YamlError(lineno, "YAML_SYNTAX_ERROR", "unsupported YAML token")
+    if val[0] in (">", "|", "@", "`", "?", "%", ",", ":") or val == "-" or val.startswith("- "):
+        raise YamlError(
+            lineno,
+            "YAML_UNQUOTED_SPECIAL",
+            f"unquoted scalar starting with indicator {val[0]!r} must be quoted",
+        )
+    if ": " in val or val.endswith(":"):
+        raise YamlError(
+            lineno,
+            "YAML_UNQUOTED_SPECIAL",
+            "plain scalar containing ': ' or trailing ':' must be quoted",
+        )
+    if " #" in val:
+        raise YamlError(lineno, "YAML_UNQUOTED_SPECIAL", "plain scalar containing ' #' must be quoted")
+    lower = val.lower()
+    if lower in YAML11_SPECIAL_WORDS:
+        raise YamlError(
+            lineno,
+            "YAML_UNQUOTED_SPECIAL",
+            f"YAML 1.1 boolean word {val!r} must be quoted",
+        )
+    if lower in CASED_BOOL_NULL_WORDS and val != lower:
+        raise YamlError(
+            lineno,
+            "YAML_UNQUOTED_SPECIAL",
+            f"cased YAML boolean/null {val!r} must be quoted or lowercase",
+        )
     if val in ("null", "~"):
         return YamlNode(None, lineno)
     if val == "true":
@@ -211,6 +295,12 @@ def _parse_scalar(raw: str, lineno: int, *, allow_flow_seq: bool = True) -> Yaml
         return YamlNode(int(val), lineno)
     if FLOAT_RE.match(val):
         return YamlNode(float(val), lineno)
+    if SPECIAL_NUM_RE.match(val):
+        raise YamlError(
+            lineno,
+            "YAML_UNQUOTED_SPECIAL",
+            f"special numeric token {val!r} must be quoted as a string",
+        )
     return YamlNode(val, lineno)
 
 
@@ -246,6 +336,8 @@ def _find_mapping_colon(text: str) -> int:
 def _split_key_value(text: str, lineno: int) -> tuple[str, str]:
     if text.startswith("? ") or text == "?":
         raise YamlError(lineno, "YAML_SYNTAX_ERROR", "complex keys are not supported")
+    if text[0] in ("{", "[", "}", "]"):
+        raise YamlError(lineno, "YAML_UNSUPPORTED_FLOW", "flow keys are not supported")
     colon_idx = _find_mapping_colon(text)
     if colon_idx <= 0:
         raise YamlError(lineno, "YAML_SYNTAX_ERROR", "expected 'key: value' mapping entry")
@@ -324,9 +416,14 @@ def _parse_sequence(lines: list[tuple[int, int, str]], idx: int, base_indent: in
         idx += 1
         if not rest:
             if idx < len(lines) and lines[idx][1] > base_indent:
-                item_node, idx = _parse_block(lines, idx, lines[idx][1])
+                next_line, next_indent, next_text = lines[idx]
+                if next_text == "-" or next_text.startswith("- "):
+                    raise YamlError(next_line, "YAML_NESTED_SEQUENCE", "nested sequences are not supported")
+                item_node, idx = _parse_block(lines, idx, next_indent)
             else:
                 item_node = YamlNode(None, lineno)
+        elif rest == "-" or rest.startswith("- "):
+            raise YamlError(lineno, "YAML_NESTED_SEQUENCE", "nested sequences are not supported")
         elif rest[0] not in ('"', "'", "[", "{", "&", "*", "!") and _find_mapping_colon(rest) > 0:
             item_indent = base_indent + 2 + extra_spaces
             sub_lines: list[tuple[int, int, str]] = [(lineno, item_indent, rest)]
