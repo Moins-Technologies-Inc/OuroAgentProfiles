@@ -1,13 +1,17 @@
-"""Temporary fixture repository builder for validator unit tests."""
+"""Temporary fixture repository builder and base test case for validator tests."""
 
 from __future__ import annotations
 
+import re
 import subprocess
 import sys
+import tempfile
+import unittest
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 VALIDATOR_SCRIPT = REPO_ROOT / "scripts" / "validate-profiles.py"
+FINDING_LINE_RE = re.compile(r"^[^:\s][^:]*:\d+: [A-Z0-9_]+: .+$")
 
 BASE_SOUL_TEXT = (
     "Size every response to fit the prompt. "
@@ -111,11 +115,65 @@ def add_valid_profile(
 
 
 def run_validator(
-    root: Path,
+    root: Path | None,
     extra_args: list[str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
-    """Invoke scripts/validate-profiles.py against root."""
-    cmd = [sys.executable, "-B", str(VALIDATOR_SCRIPT), "--root", str(root)]
+    """Invoke scripts/validate-profiles.py against root (or default root if None)."""
+    cmd = [sys.executable, "-B", str(VALIDATOR_SCRIPT)]
+    if root is not None:
+        cmd.extend(["--root", str(root)])
     if extra_args:
         cmd.extend(extra_args)
     return subprocess.run(cmd, capture_output=True, text=True, check=False)
+
+
+class ValidateProfilesTestBase(unittest.TestCase):
+    """Base class providing isolated temp repos and assertion helpers."""
+
+    def make_temp_dir(self) -> Path:
+        tmp = tempfile.TemporaryDirectory(prefix="ouro-validate-test-")
+        self.addCleanup(tmp.cleanup)
+        return Path(tmp.name)
+
+    def run_cli(
+        self,
+        root: Path | None,
+        extra_args: list[str] | None = None,
+    ) -> tuple[int, str, str]:
+        self.assertTrue(
+            VALIDATOR_SCRIPT.is_file(),
+            f"validator script does not exist yet: {VALIDATOR_SCRIPT}",
+        )
+        proc = run_validator(root, extra_args)
+        return proc.returncode, proc.stdout, proc.stderr
+
+    def assert_has_code(
+        self,
+        code: str,
+        root: Path,
+        extra_args: list[str] | None = None,
+        *,
+        expected_path_substr: str | None = None,
+        expected_line: int | None = None,
+    ) -> list[str]:
+        rc, out, err = self.run_cli(root, extra_args)
+        self.assertEqual(rc, 1, f"expected exit 1, got {rc}\nstdout:\n{out}\nstderr:\n{err}")
+        lines = [line for line in out.splitlines() if line.strip()]
+        matches = [line for line in lines if f": {code}: " in line]
+        self.assertTrue(
+            matches,
+            f"expected finding code {code} in output:\n{out}\nstderr:\n{err}",
+        )
+        for m in matches:
+            self.assertRegex(m, FINDING_LINE_RE)
+        if expected_path_substr is not None:
+            self.assertTrue(
+                any(expected_path_substr in m for m in matches),
+                f"expected path {expected_path_substr!r} in {matches}",
+            )
+        if expected_line is not None:
+            self.assertTrue(
+                any(f":{expected_line}: {code}: " in m for m in matches),
+                f"expected line {expected_line} for {code} in {matches}",
+            )
+        return matches
