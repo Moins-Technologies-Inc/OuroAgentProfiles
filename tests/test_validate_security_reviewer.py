@@ -691,6 +691,95 @@ class TestSecurityReviewerRules(ValidateProfilesTestBase):
             expected_path_substr="docs/wiki/bad-json.md",
         )
 
+    def test_github_workflow_clean_yml_and_yaml_pass(self) -> None:
+        root = self.make_temp_dir()
+        make_base_repo(root)
+        write_text(
+            root / ".github" / "workflows" / "ci.yml",
+            (
+                "name: ci\n"
+                "on: [push, pull_request]\n"
+                "permissions: {}\n"
+                "jobs:\n"
+                "  check:\n"
+                "    runs-on: ubuntu-latest\n"
+                "    steps:\n"
+                "      - uses: actions/checkout@v4\n"
+                "      - name: Run checks\n"
+                "        env:\n"
+                "          TOKEN: ${{ secrets.CI_TOKEN }}\n"
+                "        run: |\n"
+                "          python3 -B -m unittest discover -s tests\n"
+            ),
+        )
+        write_text(
+            root / ".github" / "workflows" / "sonar.yaml",
+            (
+                "name: sonar\n"
+                "on:\n"
+                "  push:\n"
+                "    branches: [main]\n"
+                "  workflow_dispatch:\n"
+                "jobs:\n"
+                "  sonar:\n"
+                "    uses: org/repo/.github/workflows/ci-sonar.yml@0123456789abcdef\n"
+                "    secrets:\n"
+                "      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}\n"
+            ),
+        )
+        rc, out, err = self.run_cli(root)
+        self.assertEqual(rc, 0, f"stdout:\n{out}\nstderr:\n{err}")
+        self.assertIn("0 findings", out)
+
+    def test_github_workflow_install_security_reviewer_and_glob_caught(self) -> None:
+        cases = (
+            ("explicit", "ci.yml", "hermes profile install profiles/security-reviewer -y"),
+            ("glob", "ci.yaml", 'for p in profiles/*; do hermes profile install "$p" -y; done'),
+        )
+        for label, fname, cmd in cases:
+            with self.subTest(case=label):
+                root = self.make_temp_dir()
+                make_base_repo(root)
+                write_text(
+                    root / ".github" / "workflows" / fname,
+                    f"name: ci\non: [push]\njobs:\n  ci:\n    steps:\n      - run: |\n          {cmd}\n",
+                )
+                self.assert_has_code(
+                    "SECURITY_REVIEWER_IN_INSTALL_LIST",
+                    root,
+                    expected_path_substr=f".github/workflows/{fname}",
+                )
+
+    def test_github_workflow_profile_routes_security_reviewer_caught(self) -> None:
+        cases = (
+            ("inline", "          echo 'profile_routes: security-reviewer'\n"),
+            ("multiline", "          cat <<'EOF' > r.yaml\n          profile_routes:\n            - security-reviewer\n          EOF\n"),
+        )
+        for label, body in cases:
+            with self.subTest(case=label):
+                root = self.make_temp_dir()
+                make_base_repo(root)
+                write_text(
+                    root / ".github" / "workflows" / "ci.yml",
+                    f"name: ci\non: [push]\njobs:\n  ci:\n    steps:\n      - run: |\n{body}",
+                )
+                self.assert_has_code(
+                    "SECURITY_REVIEWER_IN_ROUTE_ALLOWLIST",
+                    root,
+                    expected_path_substr=".github/workflows/ci.yml",
+                )
+
+    def test_github_workflow_bom_rejected(self) -> None:
+        root = self.make_temp_dir()
+        make_base_repo(root)
+        write_bytes(root / ".github" / "workflows" / "ci.yml", b"\xef\xbb\xbfname: ci\non: [push]\n")
+        self.assert_has_code(
+            "BOM_FORBIDDEN",
+            root,
+            expected_path_substr=".github/workflows/ci.yml",
+            expected_line=1,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -2,8 +2,8 @@
 
 Rules applied to every regular UTF-8 file outside `tests/` (no blanket file exemptions):
 
-1. Manifests (`.yaml`, `.yml`, `.json` outside `tests/` and outside
-   `profiles/security-reviewer/`):
+1. Manifests (`.yaml`, `.yml`, `.json` outside `tests/`, outside
+   `profiles/security-reviewer/`, and outside `.github/workflows/*.{yml,yaml}`):
    - Syntax errors fail closed (`YAML_*` or `JSON_SYNTAX_ERROR`).
    - Exact string `security-reviewer` must not occur as any key or scalar value
      anywhere in the document, at any depth, including top-level arrays.
@@ -11,7 +11,8 @@ Rules applied to every regular UTF-8 file outside `tests/` (no blanket file exem
      (`<other> != "security-reviewer"`), the string `security-reviewer` must not
      occur anywhere in the file.
 
-2. Shell scripts, Makefiles, and EVERY fenced block in Markdown (tagged or not):
+2. Shell scripts, Makefiles, `.github/workflows/*.{yml,yaml}` workflow files,
+   and EVERY fenced block in Markdown (tagged or not):
    - Joins `\\` line continuations and multi-line `(...)` arrays, strips `#`
      comments outside quotes (handling `\\` escapes outside quotes), and matches
      profile names with identifier boundaries (`(?<![A-Za-z0-9_-])...(?![A-Za-z0-9_-])`).
@@ -433,7 +434,10 @@ def check_shell_text(
     """Class 3: strict word-boundary shell/Makefile check with no guard-branch exemption."""
     statements = _shell_logical_statements(text)
     has_install = False
+    has_profile_routes = False
+    emitted_route_allowlist = False
     glob_line: int | None = None
+    first_sec_rev_line: int | None = None
 
     for lineno, stmt in statements:
         stmt_has_install = bool(HERMES_INSTALL_RE.search(stmt))
@@ -448,13 +452,26 @@ def check_shell_text(
                 )
         if PROFILES_GLOB_RE.search(stmt) and glob_line is None:
             glob_line = lineno
+        if PROFILE_ROUTES_TOKEN_RE.search(stmt):
+            has_profile_routes = True
         if SEC_REV_TOKEN_RE.search(stmt):
+            if first_sec_rev_line is None:
+                first_sec_rev_line = lineno
             if PROFILE_ROUTES_TOKEN_RE.search(stmt):
                 emit(rel_path, lineno + line_offset, "SECURITY_REVIEWER_IN_ROUTE_ALLOWLIST", "non-routed adversarial profile must never appear in route allowlist")
+                emitted_route_allowlist = True
             elif stmt_has_install:
                 emit(rel_path, lineno + line_offset, "SECURITY_REVIEWER_IN_INSTALL_LIST", "non-routed adversarial profile must never be passed to profile install")
             elif ROUTED_TOKEN_RE.search(stmt):
                 emit(rel_path, lineno + line_offset, "SECURITY_REVIEWER_IN_INSTALL_LIST", "non-routed adversarial profile combined with routed profiles in shell list")
+
+    if has_profile_routes and first_sec_rev_line is not None and not emitted_route_allowlist:
+        emit(
+            rel_path,
+            first_sec_rev_line + line_offset,
+            "SECURITY_REVIEWER_IN_ROUTE_ALLOWLIST",
+            "non-routed adversarial profile must never appear in route allowlist",
+        )
 
     if has_install and glob_line is not None:
         emit(
@@ -528,6 +545,15 @@ def _is_shell_or_makefile(path: Path, text: str) -> bool:
     return first.startswith("#!") and any(sh in first for sh in ("/sh", "bash", "zsh", "dash"))
 
 
+def _is_github_workflow_yaml(parts: tuple[str, ...], suffix: str) -> bool:
+    return (
+        len(parts) == 3
+        and parts[0] == ".github"
+        and parts[1] == "workflows"
+        and suffix in (".yaml", ".yml")
+    )
+
+
 def check_shipped_lists(
     root: Path,
     regular_files: list[Path],
@@ -553,7 +579,13 @@ def check_shipped_lists(
             and parts[1] != "security-reviewer"
             and parts[2] in ("distribution.yaml", "config.yaml")
         )
-        if suffix in (".yaml", ".yml"):
+        if _is_github_workflow_yaml(parts, suffix):
+            scan_text = text
+            if scan_text.startswith("\ufeff"):
+                emit(rel_path, 1, "BOM_FORBIDDEN", "UTF-8 BOM is forbidden")
+                scan_text = scan_text[1:]
+            check_shell_text(rel_path, scan_text, emit)
+        elif suffix in (".yaml", ".yml"):
             if in_sec_rev_profile:
                 continue
             emitted_struct = False
