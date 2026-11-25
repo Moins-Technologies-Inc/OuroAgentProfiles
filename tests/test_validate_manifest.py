@@ -107,6 +107,57 @@ class TestBaseAndRequiredFiles(ValidateProfilesTestBase):
 class TestDistributionManifest(ValidateProfilesTestBase):
     """Schema validation of distribution.yaml fields."""
 
+    def test_realistic_profile_passes_strict_grammar(self) -> None:
+        """Positive fixture from fix-2 brief: realistic config.yaml and distribution.yaml."""
+        root = self.make_temp_dir()
+        make_base_repo(root)
+        pdir = add_valid_profile(root, "builder")
+        write_text(
+            pdir / "distribution.yaml",
+            (
+                "# Profile distribution manifest\n"
+                "name: builder\n"
+                'version: "0.1.0"\n'
+                'description: "TDD code writer profile"\n'
+                'hermes_requires: ">=0.22.5"\n'
+                "env_requires:\n"
+                "  - OUROHUB_DIR\n"
+                "distribution_owned:\n"
+                "  - SOUL.md\n"
+                "  - config.yaml\n"
+                "  - distribution.yaml\n"
+            ),
+        )
+        write_text(
+            pdir / "config.yaml",
+            (
+                "# Realistic profile configuration\n"
+                "model:\n"
+                '  route: "Antigravity-Tools/gemini-4-neon-high"  # quoted slash route\n'
+                '  base_url: "http://127.0.0.1:8080/v1"\n'
+                "  max_tokens: 4096\n"
+                "  retries: 0\n"
+                "  stream: true\n"
+                "  debug: false\n"
+                "delegation:\n"
+                "  backends:\n"
+                "    default:\n"
+                "      enabled: true\n"
+                "      max_children: 4\n"
+                "tags: []\n"
+                "notes:\n"
+                '  - "first: quoted item"\n'
+                "  - 'owner''s rule'\n"
+                '  - "backslash \\\\ and quote \\""\n'
+                "skills:\n"
+                "  external_dirs:\n"
+                '    - "${OUROHUB_DIR}/skills"\n'
+            ),
+        )
+        rc, out, err = self.run_cli(root)
+        self.assertEqual(rc, 0, f"stdout:\n{out}\nstderr:\n{err}")
+        self.assertIn("1 profile checked, 0 findings", out)
+
     def test_distribution_invalid_root_list(self) -> None:
         root = self.make_temp_dir()
         make_base_repo(root)
@@ -352,7 +403,7 @@ class TestSoulAndConfigRules(ValidateProfilesTestBase):
         pdir = add_valid_profile(root, "builder")
         write_text(pdir / "config.yaml", 'agent.system_prompt: "injected"\n')
         self.assert_has_code(
-            "CONFIG_SYSTEM_PROMPT_FORBIDDEN",
+            "YAML_INVALID_KEY",
             root,
             expected_path_substr="profiles/builder/config.yaml",
             expected_line=1,
@@ -364,7 +415,7 @@ class TestSoulAndConfigRules(ValidateProfilesTestBase):
         pdir = add_valid_profile(root, "reviewer")
         write_text(pdir / "config.yaml", "agent.disabled_toolsets: [terminal]\n")
         self.assert_has_code(
-            "CONFIG_DISABLED_TOOLSETS_FORBIDDEN",
+            "YAML_INVALID_KEY",
             root,
             expected_path_substr="profiles/reviewer/config.yaml",
             expected_line=1,

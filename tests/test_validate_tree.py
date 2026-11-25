@@ -158,6 +158,21 @@ class TestTreeGitignorePrivacyAndLimits(ValidateProfilesTestBase):
             expected_path_substr="docs/locked-dir",
         )
 
+    def test_unreadable_profiles_dir_exit_1_not_crash(self) -> None:
+        if os.geteuid() == 0:
+            self.skipTest("chmod 000 is still readable by root")
+        root = self.make_temp_dir()
+        make_base_repo(root)
+        pdir = root / "profiles"
+        pdir.mkdir()
+        os.chmod(pdir, 0o000)
+        self.addCleanup(os.chmod, pdir, 0o700)
+        self.assert_has_code(
+            "FILE_UNREADABLE",
+            root,
+            expected_path_substr="profiles",
+        )
+
     def test_bom_in_soul_md_rejected(self) -> None:
         root = self.make_temp_dir()
         make_base_repo(root)
@@ -318,16 +333,21 @@ class TestTreeGitignorePrivacyAndLimits(ValidateProfilesTestBase):
 
     def test_privacy_10_dot_private_ipv4_variants_caught(self) -> None:
         samples = (
+            "The host is " + ".".join(("10", "42", "0", "9")) + ".",
             ".".join(("10", "0", "0", "1")),
             ".".join(("10", "255", "255", "254")),
             ".".join(("10", "0", "0", "0")) + "/8",
             "http://" + ".".join(("10", "1", "2", "3")) + ":8080/v1",
+            "https://" + ".".join(("10", "1", "2", "3")) + "/api/v1",
+            "Subnet " + ".".join(("10", "42", "0")),
+            "Prefix " + ".".join(("10", "42", "0")) + ".",
+            "Range " + ".".join(("10", "42")) + ".",
         )
         for sample in samples:
             with self.subTest(sample=sample):
                 root = self.make_temp_dir()
                 make_base_repo(root)
-                write_text(root / "docs" / "wiki" / "net.md", f"Addr {sample}\n")
+                write_text(root / "docs" / "wiki" / "net.md", f"{sample}\n")
                 self.assert_has_code(
                     "PRIVACY_PATTERN",
                     root,
@@ -335,19 +355,18 @@ class TestTreeGitignorePrivacyAndLimits(ValidateProfilesTestBase):
                     expected_line=1,
                 )
 
-    def test_privacy_10_dot_version_and_non_10_octet_allowed(self) -> None:
+    def test_privacy_10_dot_plan_verbatim_flags_version_string(self) -> None:
+        """Documents accepted plan 1.9 verbatim pattern behaviour on 10.x.y version strings."""
         root = self.make_temp_dir()
         make_base_repo(root)
-        write_text(
-            root / "docs" / "wiki" / "versions.md",
-            (
-                "Requires tool 10.2.3\n"
-                "Tag v10.2.3\n"
-                "Public IP 110.2.3.4 and 1.10.2.3\n"
-            ),
+        ver = ".".join(("10", "2", "3"))
+        write_text(root / "docs" / "wiki" / "versions.md", f"Requires tool {ver}\n")
+        self.assert_has_code(
+            "PRIVACY_PATTERN",
+            root,
+            expected_path_substr="docs/wiki/versions.md",
+            expected_line=1,
         )
-        rc, out, err = self.run_cli(root)
-        self.assertEqual(rc, 0, f"stdout:\n{out}\nstderr:\n{err}")
 
 
 if __name__ == "__main__":
