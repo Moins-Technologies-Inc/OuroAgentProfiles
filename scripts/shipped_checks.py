@@ -1,4 +1,51 @@
-"""Three-class security-reviewer shipping checks (manifests, Python AST, shell/docs)."""
+"""Strict shipped-file rules ensuring security-reviewer is never routed or default-installed.
+
+Rules applied to every regular UTF-8 file outside `tests/` (no blanket file exemptions):
+
+1. Manifests (`.yaml`, `.yml`, `.json` outside `tests/` and outside
+   `profiles/security-reviewer/`):
+   - Syntax errors fail closed (`YAML_*` or `JSON_SYNTAX_ERROR`).
+   - Exact string `security-reviewer` must not occur as any key or scalar value
+     anywhere in the document, at any depth, including top-level arrays.
+   - Under `profiles/<other>/distribution.yaml` and `profiles/<other>/config.yaml`
+     (`<other> != "security-reviewer"`), the string `security-reviewer` must not
+     occur anywhere in the file.
+
+2. Shell scripts, Makefiles, and EVERY fenced block in Markdown (tagged or not):
+   - Joins `\\` line continuations and multi-line `(...)` arrays, strips `#`
+     comments outside quotes (handling `\\` escapes outside quotes), and matches
+     profile names with identifier boundaries (`(?<![A-Za-z0-9_-])...(?![A-Za-z0-9_-])`).
+   - Flags `profile_routes` + `security-reviewer` (`SECURITY_REVIEWER_IN_ROUTE_ALLOWLIST`).
+   - Flags `hermes profile install` + `security-reviewer`, or `hermes profile install`
+     from a glob or variable over `profiles/` (`profiles/*`, `profiles/$x`,
+     `profiles/${x}`, or a loop iterating over `profiles/*`) with NO guard-branch
+     exemption (shipped install commands must list routed profile names explicitly).
+   - Flags any list or loop header combining `security-reviewer` with any routed
+     profile name (`plan-author`, `builder`, `reviewer`, `researcher`,
+     `docs-writer`, `gate-runner`).
+   - Tagged `yaml`/`yml`/`json` fences and untagged fences containing
+     `security-reviewer` are also checked as manifests when they parse cleanly.
+
+3. Python scripts (`.py` outside `tests/`):
+   - Parsed with stdlib `ast` (syntax errors fail closed with `PYTHON_SYNTAX_ERROR`).
+   - Ignores module/class/function docstrings; allows bare constant definitions
+     and defensive equality/membership refusal checks (needed by the route test).
+   - Flags top-level and nested list/tuple/set literals, `+` concatenations,
+     `+=` augmented assignments, `.append(...)` / `.extend(...)` mutations,
+     starred unpackings (`[*R, ...]`), dict keys/values (`profile_routes` or
+     install keys or routed+adversarial keys), and `hermes profile install` calls
+     or command strings that place `security-reviewer` (directly or through a
+     module-level string constant) alongside any routed profile name or into an
+     install command.
+
+Known non-detected limits (residual static-analysis boundary):
+   - Run-time string construction (f-strings, `"".join(...)`, string slicing,
+     `format`, encoding/decoding) and dynamic comprehensions or function returns.
+   - Indirection through environment variables, CLI arguments, or values read
+     from external files at runtime.
+   - Obfuscated shell indirection (`eval`, indirect variable expansion outside
+     `profiles/$var`), or un-fenced prose commands in Markdown.
+"""
 
 from __future__ import annotations
 
@@ -24,8 +71,10 @@ ROUTED_TOKEN_RE = re.compile(
 )
 HERMES_INSTALL_RE = re.compile(r"(?<![A-Za-z0-9_-])hermes\s+profile\s+install(?![A-Za-z0-9_-])")
 PROFILES_GLOB_RE = re.compile(r"(?<![A-Za-z0-9_-])profiles/\*(?![A-Za-z0-9_-])")
+PROFILES_VAR_RE = re.compile(
+    r"(?<![A-Za-z0-9_-])profiles/\$(?:\{[A-Za-z_][A-Za-z0-9_]*\}|[A-Za-z_][A-Za-z0-9_]*)"
+)
 PROFILE_ROUTES_TOKEN_RE = re.compile(r"(?<![A-Za-z0-9_-])profile_routes(?![A-Za-z0-9_-])")
-SHELL_GUARD_RE = re.compile(r"\b(?:continue|return|exit)\b|!=")
 FENCE_OPEN_RE = re.compile(r"^\s*```([A-Za-z0-9_+-]*)\s*$")
 FENCE_CLOSE_RE = re.compile(r"^\s*```\s*$")
 
@@ -41,102 +90,52 @@ def is_profile_routes_key(key: str) -> bool:
     )
 
 
-def _find_security_reviewer_recursive(obj: Any) -> int | None:
-    """Return source line (or 1 for JSON) if security-reviewer appears as any key or scalar."""
-    if isinstance(obj, YamlNode):
-        val = obj.value
-        if val == "security-reviewer":
-            return obj.line
-        if isinstance(val, list):
-            for item in val:
-                hit = _find_security_reviewer_recursive(item)
-                if hit is not None:
-                    return hit
-        elif isinstance(val, dict):
-            for k, entry in val.items():
-                if k == "security-reviewer":
-                    return entry.key_line
-                hit = _find_security_reviewer_recursive(entry.node)
-                if hit is not None:
-                    return hit
-        return None
-    if obj == "security-reviewer":
-        return 1
-    if isinstance(obj, list):
-        return 1 if any(_find_security_reviewer_recursive(i) is not None for i in obj) else None
-    if isinstance(obj, dict):
-        for k, v in obj.items():
-            if k == "security-reviewer" or _find_security_reviewer_recursive(v) is not None:
-                return 1
-    return None
-
-
-def _extract_string_members(obj: Any) -> list[tuple[str, int]]:
-    """Extract (string, line) members from a list or dict keys in YAML/JSON."""
-    val = obj.value if isinstance(obj, YamlNode) else obj
-    out: list[tuple[str, int]] = []
-    if isinstance(val, list):
-        for item in val:
-            iv = item.value if isinstance(item, YamlNode) else item
-            il = item.line if isinstance(item, YamlNode) else 1
-            if isinstance(iv, str):
-                out.append((iv, il))
-            elif isinstance(iv, dict):
-                for dk, dv in iv.items():
-                    dl = dv.key_line if isinstance(dv, YamlEntry) else il
-                    dv_node = dv.node if isinstance(dv, YamlEntry) else dv
-                    dv_val = dv_node.value if isinstance(dv_node, YamlNode) else dv_node
-                    if isinstance(dv_val, str):
-                        out.append((dv_val, dl))
-                    out.append((dk, dl))
-    elif isinstance(val, dict):
-        for dk, dv in val.items():
-            dl = dv.key_line if isinstance(dv, YamlEntry) else 1
-            out.append((dk, dl))
-    return out
-
-
 def check_manifest_struct(
     rel_path: str,
     obj: Any,
     emit: EmitFn,
     *,
-    is_profile_config: bool,
     line_offset: int = 0,
-) -> None:
-    """Class 1: walk parsed YAML/JSON for profile_routes or install lists with non-routed profile."""
+    in_profile_routes: bool = False,
+) -> bool:
+    """Class 1: reject exact string `security-reviewer` as any key or value at any depth."""
+    found = False
+    code = "SECURITY_REVIEWER_IN_ROUTE_ALLOWLIST" if in_profile_routes else "SECURITY_REVIEWER_IN_INSTALL_LIST"
+    msg = (
+        "non-routed adversarial profile must never appear in route allowlist"
+        if in_profile_routes
+        else "non-routed adversarial profile must never appear in shipped manifest"
+    )
+    line = obj.line if isinstance(obj, YamlNode) else 1
     val = obj.value if isinstance(obj, YamlNode) else obj
+    if val == "security-reviewer":
+        emit(rel_path, line + line_offset, code, msg)
+        return True
     if isinstance(val, dict):
         for key, raw_val in val.items():
+            key_line = raw_val.key_line if isinstance(raw_val, YamlEntry) else line
             child = raw_val.node if isinstance(raw_val, YamlEntry) else raw_val
-            child_val = child.value if isinstance(child, YamlNode) else child
-            if is_profile_routes_key(key):
-                if key == "profile_routes" and isinstance(child_val, dict):
-                    for sub_key in ("profiles", "default"):
-                        if sub_key in child_val:
-                            sub_raw = child_val[sub_key]
-                            sub_target = sub_raw.node if isinstance(sub_raw, YamlEntry) else sub_raw
-                            hit = _find_security_reviewer_recursive(sub_target)
-                            if hit is not None:
-                                emit(rel_path, hit + line_offset, "SECURITY_REVIEWER_IN_ROUTE_ALLOWLIST", "non-routed adversarial profile must never appear in route allowlist")
-                else:
-                    hit = _find_security_reviewer_recursive(child)
-                    if hit is not None:
-                        emit(rel_path, hit + line_offset, "SECURITY_REVIEWER_IN_ROUTE_ALLOWLIST", "non-routed adversarial profile must never appear in route allowlist")
-            elif key in INSTALL_LIST_KEYS:
-                hit = _find_security_reviewer_recursive(child)
-                if hit is not None:
-                    emit(rel_path, hit + line_offset, "SECURITY_REVIEWER_IN_INSTALL_LIST", "non-routed adversarial profile must never appear in a default install list")
-            elif not is_profile_config and isinstance(child_val, (list, dict)):
-                members = _extract_string_members(child)
-                names = {name for name, _ in members}
-                if "security-reviewer" in names and (names & ROUTED_PROFILE_NAMES):
-                    sec_line = next(ln for name, ln in members if name == "security-reviewer")
-                    emit(rel_path, sec_line + line_offset, "SECURITY_REVIEWER_IN_INSTALL_LIST", "non-routed adversarial profile combined with routed profiles in shipped list")
-            check_manifest_struct(rel_path, child, emit, is_profile_config=is_profile_config, line_offset=line_offset)
+            next_pr = in_profile_routes or is_profile_routes_key(key)
+            if key == "security-reviewer":
+                k_code = "SECURITY_REVIEWER_IN_ROUTE_ALLOWLIST" if next_pr else "SECURITY_REVIEWER_IN_INSTALL_LIST"
+                k_msg = (
+                    "non-routed adversarial profile must never appear in route allowlist"
+                    if next_pr
+                    else "non-routed adversarial profile must never appear in shipped manifest"
+                )
+                emit(rel_path, key_line + line_offset, k_code, k_msg)
+                found = True
+            if check_manifest_struct(
+                rel_path, child, emit, line_offset=line_offset, in_profile_routes=next_pr
+            ):
+                found = True
     elif isinstance(val, list):
         for item in val:
-            check_manifest_struct(rel_path, item, emit, is_profile_config=is_profile_config, line_offset=line_offset)
+            if check_manifest_struct(
+                rel_path, item, emit, line_offset=line_offset, in_profile_routes=in_profile_routes
+            ):
+                found = True
+    return found
 
 
 def _docstring_expr_ids(tree: ast.AST) -> set[int]:
@@ -158,25 +157,167 @@ def _resolve_ast_str(node: ast.AST, aliases: dict[str, str]) -> str | None:
     return None
 
 
-def _ast_contains_sec_rev(node: ast.AST, aliases: dict[str, str]) -> int | None:
-    val = _resolve_ast_str(node, aliases)
-    if val is not None and SEC_REV_TOKEN_RE.search(val):
-        return getattr(node, "lineno", 1)
+def _collect_ast_strings(
+    node: ast.AST, aliases: dict[str, str], col_vars: dict[str, set[str]]
+) -> set[str]:
+    """Recursively collect resolved string literals from collections, +, and starred unpacks."""
+    s = _resolve_ast_str(node, aliases)
+    if s is not None:
+        return {s}
+    if isinstance(node, ast.Name):
+        return set(col_vars.get(node.id, ()))
+    if isinstance(node, ast.Starred):
+        return _collect_ast_strings(node.value, aliases, col_vars)
     if isinstance(node, (ast.List, ast.Tuple, ast.Set)):
+        out: set[str] = set()
         for elt in node.elts:
-            hit = _ast_contains_sec_rev(elt, aliases)
-            if hit is not None:
-                return hit
-    elif isinstance(node, ast.Dict):
+            out.update(_collect_ast_strings(elt, aliases, col_vars))
+        return out
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        return _collect_ast_strings(node.left, aliases, col_vars) | _collect_ast_strings(
+            node.right, aliases, col_vars
+        )
+    return set()
+
+
+def _ast_contains_sec_rev(
+    node: ast.AST, aliases: dict[str, str], col_vars: dict[str, set[str]]
+) -> int | None:
+    for s in _collect_ast_strings(node, aliases, col_vars):
+        if SEC_REV_TOKEN_RE.search(s):
+            return getattr(node, "lineno", 1)
+    if isinstance(node, ast.Dict):
         for k, v in zip(node.keys, node.values):
             if k is not None:
-                hit = _ast_contains_sec_rev(k, aliases)
+                hit = _ast_contains_sec_rev(k, aliases, col_vars)
                 if hit is not None:
                     return hit
-            hit = _ast_contains_sec_rev(v, aliases)
+            hit = _ast_contains_sec_rev(v, aliases, col_vars)
             if hit is not None:
                 return hit
     return None
+
+
+def _is_collection_expr(node: ast.AST) -> bool:
+    return isinstance(node, (ast.List, ast.Tuple, ast.Set)) or (
+        isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add)
+    )
+
+
+def _walk_python_block(
+    stmts: list[ast.stmt],
+    aliases: dict[str, str],
+    col_vars: dict[str, set[str]],
+    doc_ids: set[int],
+    report: Callable[[int, str, str], None],
+) -> None:
+    """Walk statements sequentially to track collection variables, +=, .append, and .extend."""
+    local_cols = {k: set(v) for k, v in col_vars.items()}
+
+    def check_collection_set(lineno: int, items: set[str]) -> None:
+        if "security-reviewer" in items and (items & ROUTED_PROFILE_NAMES):
+            report(lineno, "SECURITY_REVIEWER_IN_INSTALL_LIST", "Python collection combines non-routed adversarial profile with routed profiles")
+        if {"hermes", "profile", "install"}.issubset(items) and any(
+            SEC_REV_TOKEN_RE.search(s) or PROFILES_GLOB_RE.search(s) or PROFILES_VAR_RE.search(s)
+            for s in items
+        ):
+            report(lineno, "SECURITY_REVIEWER_IN_INSTALL_LIST", "install command list targets non-routed adversarial profile or unguarded wildcard")
+
+    def inspect_expr(expr: ast.AST) -> None:
+        for node in ast.walk(expr):
+            if isinstance(node, (ast.List, ast.Tuple, ast.Set)):
+                check_collection_set(node.lineno, _collect_ast_strings(node, aliases, local_cols))
+            elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+                check_collection_set(node.lineno, _collect_ast_strings(node, aliases, local_cols))
+            elif isinstance(node, ast.Dict):
+                keys_str: set[str] = set()
+                for k, v in zip(node.keys, node.values):
+                    if k is None:
+                        continue
+                    ks = _resolve_ast_str(k, aliases)
+                    if ks is None:
+                        continue
+                    keys_str.add(ks)
+                    if is_profile_routes_key(ks):
+                        hit = _ast_contains_sec_rev(v, aliases, local_cols)
+                        if hit is not None:
+                            report(hit, "SECURITY_REVIEWER_IN_ROUTE_ALLOWLIST", "non-routed adversarial profile must never appear in route allowlist")
+                    elif ks in INSTALL_LIST_KEYS:
+                        hit = _ast_contains_sec_rev(v, aliases, local_cols)
+                        if hit is not None:
+                            report(hit, "SECURITY_REVIEWER_IN_INSTALL_LIST", "non-routed adversarial profile must never appear in a default install list")
+                if "security-reviewer" in keys_str and (keys_str & ROUTED_PROFILE_NAMES):
+                    report(node.lineno, "SECURITY_REVIEWER_IN_INSTALL_LIST", "Python dict combines non-routed adversarial profile with routed profiles")
+            elif isinstance(node, ast.Call):
+                tokens: list[str] = []
+                for arg in node.args:
+                    tokens.extend(sorted(_collect_ast_strings(arg, aliases, local_cols)))
+                joined = " ".join(tokens)
+                if HERMES_INSTALL_RE.search(joined) and (
+                    SEC_REV_TOKEN_RE.search(joined)
+                    or PROFILES_GLOB_RE.search(joined)
+                    or PROFILES_VAR_RE.search(joined)
+                ):
+                    report(node.lineno, "SECURITY_REVIEWER_IN_INSTALL_LIST", "install call targets non-routed adversarial profile or unguarded wildcard")
+            elif isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in doc_ids:
+                if HERMES_INSTALL_RE.search(node.value) and (
+                    SEC_REV_TOKEN_RE.search(node.value)
+                    or PROFILES_GLOB_RE.search(node.value)
+                    or PROFILES_VAR_RE.search(node.value)
+                ):
+                    report(node.lineno, "SECURITY_REVIEWER_IN_INSTALL_LIST", "command string installs non-routed adversarial profile or unguarded wildcard")
+
+    for stmt in stmts:
+        if isinstance(stmt, ast.Assign):
+            inspect_expr(stmt.value)
+            if len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name) and _is_collection_expr(stmt.value):
+                local_cols[stmt.targets[0].id] = _collect_ast_strings(stmt.value, aliases, local_cols)
+        elif isinstance(stmt, ast.AnnAssign):
+            if stmt.value is not None:
+                inspect_expr(stmt.value)
+                if isinstance(stmt.target, ast.Name) and _is_collection_expr(stmt.value):
+                    local_cols[stmt.target.id] = _collect_ast_strings(stmt.value, aliases, local_cols)
+        elif isinstance(stmt, ast.AugAssign):
+            inspect_expr(stmt.value)
+            if isinstance(stmt.op, ast.Add) and isinstance(stmt.target, ast.Name):
+                merged = local_cols.get(stmt.target.id, set()) | _collect_ast_strings(stmt.value, aliases, local_cols)
+                local_cols[stmt.target.id] = merged
+                check_collection_set(stmt.lineno, merged)
+        elif isinstance(stmt, ast.Expr):
+            inspect_expr(stmt.value)
+            call = stmt.value
+            if (
+                isinstance(call, ast.Call)
+                and isinstance(call.func, ast.Attribute)
+                and call.func.attr in ("append", "extend")
+                and isinstance(call.func.value, ast.Name)
+                and call.args
+            ):
+                added = _collect_ast_strings(call.args[0], aliases, local_cols)
+                merged = local_cols.get(call.func.value.id, set()) | added
+                local_cols[call.func.value.id] = merged
+                check_collection_set(stmt.lineno, merged)
+        elif isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            _walk_python_block(stmt.body, aliases, local_cols, doc_ids, report)
+        elif isinstance(stmt, (ast.If, ast.For, ast.AsyncFor, ast.While)):
+            inspect_expr(stmt.test if isinstance(stmt, (ast.If, ast.While)) else stmt.iter)
+            _walk_python_block(stmt.body, aliases, local_cols, doc_ids, report)
+            if stmt.orelse:
+                _walk_python_block(stmt.orelse, aliases, local_cols, doc_ids, report)
+        elif isinstance(stmt, (ast.With, ast.AsyncWith)):
+            for item in stmt.items:
+                inspect_expr(item.context_expr)
+            _walk_python_block(stmt.body, aliases, local_cols, doc_ids, report)
+        elif isinstance(stmt, ast.Try):
+            _walk_python_block(stmt.body, aliases, local_cols, doc_ids, report)
+            for handler in stmt.handlers:
+                _walk_python_block(handler.body, aliases, local_cols, doc_ids, report)
+            if stmt.orelse:
+                _walk_python_block(stmt.orelse, aliases, local_cols, doc_ids, report)
+            if stmt.finalbody:
+                _walk_python_block(stmt.finalbody, aliases, local_cols, doc_ids, report)
+        else:
+            inspect_expr(stmt)
 
 
 def check_python_script(rel_path: str, text: str, emit: EmitFn) -> None:
@@ -203,78 +344,41 @@ def check_python_script(rel_path: str, text: str, emit: EmitFn) -> None:
             reported.add((line, code))
             emit(rel_path, line, code, msg)
 
-    for node in ast.walk(tree):
-        if isinstance(node, (ast.List, ast.Tuple, ast.Set)):
-            resolved = [s for elt in node.elts if (s := _resolve_ast_str(elt, aliases)) is not None]
-            exact_set = set(resolved)
-            if "security-reviewer" in exact_set and (exact_set & ROUTED_PROFILE_NAMES):
-                report(node.lineno, "SECURITY_REVIEWER_IN_INSTALL_LIST", "Python collection combines non-routed adversarial profile with routed profiles")
-            if {"hermes", "profile", "install"}.issubset(exact_set) and any(
-                SEC_REV_TOKEN_RE.search(s) or PROFILES_GLOB_RE.search(s) for s in resolved
-            ):
-                report(node.lineno, "SECURITY_REVIEWER_IN_INSTALL_LIST", "install command list targets non-routed adversarial profile or unguarded wildcard")
-        elif isinstance(node, ast.Dict):
-            keys_str: set[str] = set()
-            for k, v in zip(node.keys, node.values):
-                if k is None:
-                    continue
-                ks = _resolve_ast_str(k, aliases)
-                if ks is None:
-                    continue
-                keys_str.add(ks)
-                if is_profile_routes_key(ks):
-                    hit = _ast_contains_sec_rev(v, aliases)
-                    if hit is not None:
-                        report(hit, "SECURITY_REVIEWER_IN_ROUTE_ALLOWLIST", "non-routed adversarial profile must never appear in route allowlist")
-                elif ks in INSTALL_LIST_KEYS:
-                    hit = _ast_contains_sec_rev(v, aliases)
-                    if hit is not None:
-                        report(hit, "SECURITY_REVIEWER_IN_INSTALL_LIST", "non-routed adversarial profile must never appear in a default install list")
-            if "security-reviewer" in keys_str and (keys_str & ROUTED_PROFILE_NAMES):
-                report(node.lineno, "SECURITY_REVIEWER_IN_INSTALL_LIST", "Python dict combines non-routed adversarial profile with routed profiles")
-        elif isinstance(node, ast.Call):
-            tokens: list[str] = []
-            for arg in node.args:
-                s = _resolve_ast_str(arg, aliases)
-                if s is not None:
-                    tokens.append(s)
-                elif isinstance(arg, (ast.List, ast.Tuple)):
-                    tokens.extend(es for elt in arg.elts if (es := _resolve_ast_str(elt, aliases)) is not None)
-            joined = " ".join(tokens)
-            if HERMES_INSTALL_RE.search(joined) and (
-                SEC_REV_TOKEN_RE.search(joined) or PROFILES_GLOB_RE.search(joined)
-            ):
-                report(node.lineno, "SECURITY_REVIEWER_IN_INSTALL_LIST", "install call targets non-routed adversarial profile or unguarded wildcard")
-        elif isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in doc_ids:
-            if HERMES_INSTALL_RE.search(node.value) and (
-                SEC_REV_TOKEN_RE.search(node.value) or PROFILES_GLOB_RE.search(node.value)
-            ):
-                report(node.lineno, "SECURITY_REVIEWER_IN_INSTALL_LIST", "command string installs non-routed adversarial profile or unguarded wildcard")
+    _walk_python_block(tree.body, aliases, {}, doc_ids, report)
 
 
 def _strip_shell_comment(line: str) -> str:
+    """Strip `#` comments outside quotes, handling `\\` escapes outside and inside double quotes."""
     in_single = False
     in_double = False
-    escaped = False
     out: list[str] = []
-    for idx, ch in enumerate(line):
+    idx = 0
+    length = len(line)
+    while idx < length:
+        ch = line[idx]
         if in_double:
             out.append(ch)
-            if escaped:
-                escaped = False
-            elif ch == "\\":
-                escaped = True
-            elif ch == '"':
+            if ch == "\\" and idx + 1 < length:
+                out.append(line[idx + 1])
+                idx += 2
+                continue
+            if ch == '"':
                 in_double = False
+            idx += 1
             continue
         if in_single:
             out.append(ch)
             if ch == "'":
                 in_single = False
+            idx += 1
             continue
         if ch == "\\":
             out.append(ch)
-            escaped = not escaped
+            if idx + 1 < length:
+                out.append(line[idx + 1])
+                idx += 2
+            else:
+                idx += 1
             continue
         if ch == "#" and (idx == 0 or line[idx - 1].isspace()):
             break
@@ -283,6 +387,7 @@ def _strip_shell_comment(line: str) -> str:
         elif ch == "'":
             in_single = True
         out.append(ch)
+        idx += 1
     return "".join(out)
 
 
@@ -325,38 +430,43 @@ def _shell_logical_statements(text: str) -> list[tuple[int, str]]:
 def check_shell_text(
     rel_path: str, text: str, emit: EmitFn, *, line_offset: int = 0
 ) -> None:
-    """Class 3: word-boundary check over shell scripts, Makefiles, and fenced shell blocks."""
+    """Class 3: strict word-boundary shell/Makefile check with no guard-branch exemption."""
     statements = _shell_logical_statements(text)
     has_install = False
     glob_line: int | None = None
-    has_sec_rev_guard = False
 
     for lineno, stmt in statements:
-        if HERMES_INSTALL_RE.search(stmt):
+        stmt_has_install = bool(HERMES_INSTALL_RE.search(stmt))
+        if stmt_has_install:
             has_install = True
+            if PROFILES_GLOB_RE.search(stmt) or PROFILES_VAR_RE.search(stmt):
+                emit(
+                    rel_path,
+                    lineno + line_offset,
+                    "SECURITY_REVIEWER_IN_INSTALL_LIST",
+                    "install command must list routed profile names explicitly (no profiles glob or variable)",
+                )
         if PROFILES_GLOB_RE.search(stmt) and glob_line is None:
             glob_line = lineno
         if SEC_REV_TOKEN_RE.search(stmt):
             if PROFILE_ROUTES_TOKEN_RE.search(stmt):
                 emit(rel_path, lineno + line_offset, "SECURITY_REVIEWER_IN_ROUTE_ALLOWLIST", "non-routed adversarial profile must never appear in route allowlist")
-            elif HERMES_INSTALL_RE.search(stmt):
+            elif stmt_has_install:
                 emit(rel_path, lineno + line_offset, "SECURITY_REVIEWER_IN_INSTALL_LIST", "non-routed adversarial profile must never be passed to profile install")
             elif ROUTED_TOKEN_RE.search(stmt):
                 emit(rel_path, lineno + line_offset, "SECURITY_REVIEWER_IN_INSTALL_LIST", "non-routed adversarial profile combined with routed profiles in shell list")
-            elif SHELL_GUARD_RE.search(stmt):
-                has_sec_rev_guard = True
 
-    if has_install and glob_line is not None and not has_sec_rev_guard:
+    if has_install and glob_line is not None:
         emit(
             rel_path,
             glob_line + line_offset,
             "SECURITY_REVIEWER_IN_INSTALL_LIST",
-            "unguarded profiles wildcard passed to profile install would include non-routed adversarial profile",
+            "profiles wildcard combined with profile install is forbidden; list routed profile names explicitly",
         )
 
 
 def check_markdown_fences(rel_path: str, text: str, emit: EmitFn) -> None:
-    """Inspect fenced shell, YAML, and JSON blocks in Markdown docs."""
+    """Inspect EVERY fenced block in Markdown (tagged or untagged)."""
     lines = split_lines_strict(text)
     in_fence = False
     lang = ""
@@ -373,22 +483,38 @@ def check_markdown_fences(rel_path: str, text: str, emit: EmitFn) -> None:
             continue
         if FENCE_CLOSE_RE.match(line):
             block = "\n".join(buf)
-            if lang in ("sh", "bash", "shell", "zsh"):
+            if lang in ("yaml", "yml"):
+                if SEC_REV_TOKEN_RE.search(block):
+                    try:
+                        node = parse_yaml_strict(block)
+                    except YamlError:
+                        node = None
+                    if node is not None:
+                        check_manifest_struct(rel_path, node, emit, line_offset=fence_start)
+            elif lang == "json":
+                if SEC_REV_TOKEN_RE.search(block):
+                    try:
+                        data = json.loads(block)
+                    except json.JSONDecodeError:
+                        data = None
+                    if data is not None:
+                        check_manifest_struct(rel_path, data, emit, line_offset=fence_start)
+            else:
                 check_shell_text(rel_path, block, emit, line_offset=fence_start)
-            elif lang in ("yaml", "yml") and SEC_REV_TOKEN_RE.search(block):
-                try:
-                    node = parse_yaml_strict(block)
-                except YamlError:
-                    node = None
-                if node is not None:
-                    check_manifest_struct(rel_path, node, emit, is_profile_config=False, line_offset=fence_start)
-            elif lang == "json" and SEC_REV_TOKEN_RE.search(block):
-                try:
-                    data = json.loads(block)
-                except json.JSONDecodeError:
-                    data = None
-                if data is not None:
-                    check_manifest_struct(rel_path, data, emit, is_profile_config=False, line_offset=fence_start)
+                if lang == "" and SEC_REV_TOKEN_RE.search(block):
+                    try:
+                        data = json.loads(block)
+                    except json.JSONDecodeError:
+                        data = None
+                    if data is not None:
+                        check_manifest_struct(rel_path, data, emit, line_offset=fence_start)
+                    else:
+                        try:
+                            node = parse_yaml_strict(block)
+                        except YamlError:
+                            node = None
+                        if node is not None:
+                            check_manifest_struct(rel_path, node, emit, line_offset=fence_start)
             in_fence = False
             continue
         buf.append(line)
@@ -420,20 +546,42 @@ def check_shipped_lists(
         text = cached[1]
         rel_path = path.relative_to(root).as_posix()
         suffix = path.suffix.lower()
+        in_sec_rev_profile = len(parts) >= 2 and parts[0] == "profiles" and parts[1] == "security-reviewer"
+        in_other_profile_yaml = (
+            len(parts) == 3
+            and parts[0] == "profiles"
+            and parts[1] != "security-reviewer"
+            and parts[2] in ("distribution.yaml", "config.yaml")
+        )
         if suffix in (".yaml", ".yml"):
+            if in_sec_rev_profile:
+                continue
+            emitted_struct = False
             if path in parsed_configs:
-                check_manifest_struct(rel_path, parsed_configs[path], emit, is_profile_config=True)
-                continue
-            if len(parts) == 3 and parts[0] == "profiles" and parts[2] in ("distribution.yaml", "config.yaml"):
-                continue
-            try:
-                node = parse_yaml_strict(text)
-            except YamlError as err:
-                emit(rel_path, err.line, err.code, err.message)
-                continue
-            if node is not None:
-                check_manifest_struct(rel_path, node, emit, is_profile_config=False)
+                emitted_struct = check_manifest_struct(rel_path, parsed_configs[path], emit)
+            elif len(parts) == 3 and parts[0] == "profiles" and parts[2] == "distribution.yaml":
+                try:
+                    node = parse_yaml_strict(text)
+                except YamlError:
+                    node = None
+                if node is not None:
+                    emitted_struct = check_manifest_struct(rel_path, node, emit)
+            elif not (len(parts) == 3 and parts[0] == "profiles" and parts[2] == "config.yaml"):
+                try:
+                    node = parse_yaml_strict(text)
+                except YamlError as err:
+                    emit(rel_path, err.line, err.code, err.message)
+                    continue
+                if node is not None:
+                    emitted_struct = check_manifest_struct(rel_path, node, emit)
+            if in_other_profile_yaml and not emitted_struct:
+                for lineno, line in enumerate(split_lines_strict(text), start=1):
+                    if SEC_REV_TOKEN_RE.search(line):
+                        emit(rel_path, lineno, "SECURITY_REVIEWER_IN_INSTALL_LIST", "non-routed adversarial profile must not appear in another profile's manifest")
+                        break
         elif suffix == ".json":
+            if in_sec_rev_profile:
+                continue
             if len(parts) >= 3 and parts[0] == "profiles" and path.name == "mcp.json":
                 continue
             try:
@@ -441,7 +589,7 @@ def check_shipped_lists(
             except json.JSONDecodeError as err:
                 emit(rel_path, err.lineno, "JSON_SYNTAX_ERROR", f"invalid JSON: {err.msg}")
                 continue
-            check_manifest_struct(rel_path, data, emit, is_profile_config=False)
+            check_manifest_struct(rel_path, data, emit)
         elif suffix == ".py":
             check_python_script(rel_path, text, emit)
         elif _is_shell_or_makefile(path, text):

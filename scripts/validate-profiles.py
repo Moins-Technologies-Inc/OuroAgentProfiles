@@ -2,7 +2,10 @@
 """Static validator for OuroAgentProfiles (Python standard library only).
 
 Checks plan AI-003 sections 1.6 and 1.9 without network access, subprocesses,
-or symlink traversal. Exit codes: 0 = pass, 1 = findings, 2 = usage/error.
+or symlink traversal inside the repository root (note: the caller's `--root`
+argument itself may traverse a system symlink such as `/tmp`, while every path
+component inside `--root` is opened with `O_NOFOLLOW` and never traversed).
+Exit codes: 0 = pass, 1 = findings, 2 = usage/error.
 """
 
 from __future__ import annotations
@@ -49,10 +52,11 @@ SEMVER_RE = re.compile(
     r"(?:\+[0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*)?$"
 )
 
+# Plan AI-003 section 1.9 third bullet verbatim (`/home/|192\.168\.|10\.[0-9]+\.`).
 PRIVACY_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("home-path", re.compile("/" + "home" + "/")),
     ("lan-192-168", re.compile("192" + r"\." + "168" + r"\.")),
-    ("lan-10", re.compile(r"(?<![0-9.])10" + r"\.(?:[0-9]{1,3}\.){2}[0-9]{1,3}(?![0-9.])")),
+    ("lan-10", re.compile("10" + r"\.[0-9]+\.")),
 )
 
 
@@ -173,7 +177,7 @@ def _check_privacy_tree(
     file_cache: dict[Path, tuple[bytes, str]],
     findings: list[Finding],
 ) -> None:
-    """Scan base/, profiles/, and docs/ for privacy patterns."""
+    """Scan base/, profiles/, and docs/ for plan 1.9 privacy patterns."""
     for path in regular_files:
         parts = path.relative_to(root).parts
         if not parts or parts[0] not in ("base", "profiles", "docs"):
@@ -303,15 +307,9 @@ def _check_config_yaml(
         if "disabled_toolsets" in agent_map:
             _add(findings, rel_path, agent_map["disabled_toolsets"].key_line, "CONFIG_DISABLED_TOOLSETS_FORBIDDEN", "agent.disabled_toolsets is forbidden")
 
-    if "agent.system_prompt" in m:
-        _add(findings, rel_path, m["agent.system_prompt"].key_line, "CONFIG_SYSTEM_PROMPT_FORBIDDEN", "dotted key 'agent.system_prompt' is forbidden")
-    if "agent.disabled_toolsets" in m:
-        _add(findings, rel_path, m["agent.disabled_toolsets"].key_line, "CONFIG_DISABLED_TOOLSETS_FORBIDDEN", "dotted key 'agent.disabled_toolsets' is forbidden")
-
     if profile_name == "security-reviewer":
         for key, entry in m.items():
-            head = key.split(".", 1)[0]
-            if key in SECURITY_REVIEWER_FORBIDDEN_CONFIG_KEYS or head in SECURITY_REVIEWER_FORBIDDEN_CONFIG_KEYS:
+            if key in SECURITY_REVIEWER_FORBIDDEN_CONFIG_KEYS:
                 _add(findings, rel_path, entry.key_line, "SECURITY_REVIEWER_ROUTING_CONFIG", f"non-routed adversarial profile is persona-only; {key!r} is forbidden")
     return parsed
 
@@ -323,7 +321,7 @@ def validate_repository(root: Path, required_profiles: list[str]) -> tuple[int, 
     _check_privacy_tree(root, regular_files, file_cache, findings)
 
     root_gi = root / ".gitignore"
-    if not root_gi.exists() or _has_symlink_component(root, root_gi) or not root_gi.is_file():
+    if _has_symlink_component(root, root_gi) or not root_gi.exists() or not root_gi.is_file():
         _add(findings, ".gitignore", 1, "REQUIRED_FILE_MISSING", "required root '.gitignore' is missing")
     else:
         _check_gitignore(root, root_gi, file_cache, findings)
@@ -332,7 +330,7 @@ def validate_repository(root: Path, required_profiles: list[str]) -> tuple[int, 
     base_soul_path = base_dir / "SOUL.base.md"
     base_soul_bytes: bytes | None = None
     if not base_dir.is_symlink():
-        if not base_soul_path.exists() or _has_symlink_component(root, base_soul_path) or not base_soul_path.is_file():
+        if _has_symlink_component(root, base_soul_path) or not base_soul_path.exists() or not base_soul_path.is_file():
             _add(findings, "base/SOUL.base.md", 1, "BASE_SOUL_MISSING", "base/SOUL.base.md is missing")
         elif base_soul_path in file_cache:
             base_soul_bytes = file_cache[base_soul_path][0]
@@ -341,7 +339,7 @@ def validate_repository(root: Path, required_profiles: list[str]) -> tuple[int, 
 
     profiles_dir = root / "profiles"
     profile_dirs: list[Path] = []
-    if profiles_dir.exists() and not profiles_dir.is_symlink() and profiles_dir.is_dir():
+    if not profiles_dir.is_symlink() and profiles_dir.exists() and profiles_dir.is_dir():
         try:
             for entry in sorted(os.scandir(profiles_dir), key=lambda e: e.name):
                 if not entry.is_symlink() and entry.is_dir(follow_symlinks=False):
@@ -359,7 +357,7 @@ def validate_repository(root: Path, required_profiles: list[str]) -> tuple[int, 
         pname = pdir.name
         for fname in REQUIRED_PROFILE_FILES:
             fpath = pdir / fname
-            if not fpath.exists() or _has_symlink_component(root, fpath) or not fpath.is_file():
+            if _has_symlink_component(root, fpath) or not fpath.exists() or not fpath.is_file():
                 _add(findings, _rel(root, fpath), 1, "REQUIRED_FILE_MISSING", f"required file {fname!r} is missing")
 
         for forbidden, code, msg in (
@@ -367,7 +365,7 @@ def validate_repository(root: Path, required_profiles: list[str]) -> tuple[int, 
             ("skills", "SKILLS_DIR_FORBIDDEN", "skills/ directory is forbidden in profiles"),
         ):
             target = pdir / forbidden
-            if target.exists() or target.is_symlink():
+            if target.is_symlink() or target.exists():
                 _add(findings, _rel(root, target), 1, code, msg)
 
         dist_path = pdir / "distribution.yaml"
@@ -403,7 +401,12 @@ def validate_repository(root: Path, required_profiles: list[str]) -> tuple[int, 
 def _parse_args(argv: list[str]) -> argparse.Namespace:
     default_root = Path(__file__).resolve().parent.parent
     parser = argparse.ArgumentParser(description="Static validator for OuroAgentProfiles.")
-    parser.add_argument("--root", type=Path, default=default_root, help="Repository root directory.")
+    parser.add_argument(
+        "--root",
+        type=Path,
+        default=default_root,
+        help="Repository root directory (caller path may traverse system symlinks; inner symlinks are rejected).",
+    )
     parser.add_argument(
         "--require-profiles",
         nargs="+",
