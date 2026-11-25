@@ -6,7 +6,7 @@ Status: **written and statically checked only; NOT executed yet.** Do not run `s
 
 `scripts/test-disposable-routes.py` (with helper modules `scripts/disposable_harness.py` and `scripts/disposable_checks.py`) implements the disposable-home integration tests from plan `AI-003` section 1.9 against a clean Hermes source copy and an in-process loopback stub. It never touches the real Hermes home, never modifies this repository or the clean Hermes source copy, and never downloads plugins or contacts external endpoints.
 
-Because `profiles/` is not yet populated in slice `AI-003c`, the `--fixtures` flag generates validator-compatible fixture profiles (using dummy `SOUL.md` text) inside the temporary directory so every check can run before real profiles arrive in slices `AI-003d` and `AI-003e`.
+All seven profiles under `profiles/` are now authored (`AI-003d` and `AI-003e`). The `--fixtures` flag remains available to generate validator-compatible fixture profiles (using dummy `SOUL.md` text) inside the temporary directory for standalone harness checks.
 
 ## Checks
 
@@ -81,7 +81,7 @@ Ensure no provider API key, token, or `*_BASE_URL` environment variables are exp
   --out "<artifacts-dir>/route-test-report.json"
 ```
 
-To run only the plan section 1.9 routing/refusal/rollback subset against authored profiles once `profiles/` is populated:
+To run only the plan section 1.9 routing/refusal/rollback subset against the authored profiles under `profiles/`:
 
 ```sh
 "$HERMES_PY" -B -P "<hub checkout>/tools/agent-profiles/scripts/test-disposable-routes.py" \

@@ -2,7 +2,7 @@
 
 Recipient setup for OuroHub's versioned Hermes subagent profiles (`tools/agent-profiles`).
 
-Note: the seven profiles under `profiles/` are not yet authored (they arrive in slices `AI-003d` and `AI-003e`), and the assisted `Antigravity-Tools` local provider setup steps are completed in slice `AI-003g` after checking two `NOT VERIFIED` items noted below.
+Note: all seven profiles under `profiles/` are authored (`AI-003d` and `AI-003e`). Live verification (`AI-003b` Part 2) remains not run, and the assisted `Antigravity-Tools` local provider setup steps are completed in slice `AI-003g` after checking two `NOT VERIFIED` items noted below.
 
 ## Prerequisites
 
@@ -35,7 +35,7 @@ Under OQ-2 B, both routed tiers (`plan-author`/`builder`/`reviewer` and `docs-wr
 
 ## Install steps from the hub checkout (plan section 1.6)
 
-Run these steps once profiles are authored (`AI-003d` and `AI-003e`) and a signed release tag `vX.Y.Z` is available:
+Run these steps once a signed release tag `vX.Y.Z` is available (all seven profiles are authored under `profiles/`; `v1.0.0` is cut in `AI-003g`):
 
 1. **Choose `Antigravity-Tools` or deliberate local fallback** as described above (assisted `Antigravity-Tools` setup arrives in `AI-003g`).
 2. **Pull, verify the signed tag, and install the six routed profiles (OQ-4 A):**
@@ -62,7 +62,7 @@ Run these steps once profiles are authored (`AI-003d` and `AI-003e`) and a signe
    hermes plugins install advanced-delegation --enable
    ```
 
-7. **Enable `profile_routes` and configure the allowlist in the orchestrator profile** (observed at runtime, spike `AI-003a`): run `hermes delegation config` or set `delegation.backend: profile_routes` and `delegation.backends.profile_routes.profiles` in the parent `config.yaml`, then inspect with:
+7. **Enable `profile_routes` and configure the allowlist in the orchestrator profile** (observed at runtime, spike `AI-003a`): merge [templates/parent-profile-routes.yaml](../../templates/parent-profile-routes.yaml) into the parent `config.yaml` (see [parent-routing.md](parent-routing.md)) or run `hermes delegation config`, then inspect with:
 
    ```sh
    hermes delegation config --show
