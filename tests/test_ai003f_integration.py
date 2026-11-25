@@ -35,7 +35,7 @@ ROUTED_SIX_PROFILES = (
 )
 
 EXPECTED_EXTERNAL_SKILLS_DIRS = ["${OUROHUB_DIR}/skills"]
-EXPECTED_MODEL_PROVIDER = "Antigravity-Tools"
+EXPECTED_MODEL_PROVIDER = "gemini"
 EXPECTED_ROUTED_MODELS: dict[str, str] = {
     "plan-author": "gemini-4-neon",
     "builder": "gemini-4-neon",

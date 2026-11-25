@@ -1,8 +1,8 @@
 # Onboarding
 
-Recipient setup for OuroHub's versioned Hermes subagent profiles (`tools/agent-profiles`).
+Recipient setup for OuroHub's versioned Hermes subagent profiles (`tools/agent-profiles`, release `v1.0.0`).
 
-Note: all seven profiles under `profiles/` are authored (`AI-003d` and `AI-003e`). Live verification (`AI-003b` Part 2) remains not run, and the assisted `Antigravity-Tools` local provider setup steps are completed in slice `AI-003g` after checking two `NOT VERIFIED` items noted below.
+All seven profiles under `profiles/` are authored (`AI-003d`, `AI-003e`) and the six routed profiles ship with Google AI Studio (`provider: "gemini"`) as the default provider (`AI-003g`). In `AI-003b` Part 2 (Gate 2), live unlisted-profile refusal was observed while live upstream model echo was blocked by Anthropic 429 rate limits and deferred to dogfooding with `gemini`.
 
 ## Prerequisites
 
@@ -28,22 +28,22 @@ skills:
 
 ## Provider setup and deliberate local fallback (OQ-8)
 
-The six routed profiles use a three-tier Gemini 4 lineup on `Antigravity-Tools`:
+The six routed profiles use a three-tier Gemini 4 lineup on Google AI Studio (canonical Hermes 0.23.3 provider ID `gemini`, `hermes_cli/auth.py:185`):
 
-- **Gemini 4 Neon (`gemini-4-neon`)**: complex engineering and debugging (`plan-author`, `builder`).
-- **Gemini 4 Hydrogen (`gemini-4-hydrogen`)**: everyday coding and agents (`researcher`, `docs-writer`, `gate-runner`).
-- **Gemini 4 Carbon (`gemini-4-carbon`)**: long-horizon and deep verification (`reviewer`).
+- **Gemini 4 Neon (`gemini-4-neon`)**: complex engineering and debugging (`plan-author`, `builder`; paid Google AI Studio API tier).
+- **Gemini 4 Hydrogen (`gemini-4-hydrogen`)**: everyday coding and agents (`researcher`, `docs-writer`, `gate-runner`; free or paid Google AI Studio API tier).
+- **Gemini 4 Carbon (`gemini-4-carbon`)**: long-horizon and deep verification (`reviewer`; paid Google AI Studio API tier).
 
 `security-reviewer` has no model or provider keys and stays out of `profile_routes` in v1 (planned to link to a provider/model/authentication tag in `AI-004`).
 
-- **Default `Antigravity-Tools` route (setup guide pending `AI-003g`):** `Antigravity-Tools` is a custom provider entry targeting an OpenAI-compatible loopback endpoint served by a local desktop application running as a user service (architecture checked by the orchestrator on the owner's machine; keyless distributed custom provider entry honoured against a loopback stub in `AI-003b` Part 1). The real endpoint, developer sign-in, and two `NOT VERIFIED` items remain open until slice `AI-003g`: (1) identifying the local desktop application's source, licence, and whether each developer's use fits its terms; and (2) confirming whether `Antigravity-Tools` depends on uncommitted local changes in an installed third-party provider plugin. Assisted setup steps will be added here in `AI-003g` only after those checks pass.
-- **Deliberate local fallback (OQ-8, E216):** if you cannot use `Antigravity-Tools`, make a deliberate local edit in each installed profile's `config.yaml` (never a silent fallback) to switch `model.provider` and `model.default` to `claude-opus-5-5` or a model of your choice. Local `config.yaml` edits survive `hermes profile update` unless `--force-config` is passed (observed at runtime, spike `AI-003a`). Under E216, a developer-chosen fallback model also counts on `reviewer` (non-model edits to `reviewer`, such as rewriting `SOUL.md`, and `security-reviewer` remain excluded).
+- **Default Google AI Studio (`gemini`) route:** create a Google AI Studio API key (paid API tier for `gemini-4-neon` and `gemini-4-carbon`; free or paid tier for `gemini-4-hydrogen`). Supply the key as `GEMINI_API_KEY` or `GOOGLE_API_KEY` via `hermes auth add gemini` (stored in `~/.hermes/auth.json` and borrowed read-only by profiles with no provider rows of their own, read from Hermes 0.23.3 source, not run), via per-profile `hermes -p <name> auth add gemini`, or in a profile's local `.env`.
+- **Deliberate local fallback and provider overrides (OQ-8, E216):** if you do not use Google AI Studio or prefer another backend, make a deliberate local edit in each installed profile's `config.yaml` (never a silent fallback) to override `model.provider` (for example, a local OpenAI-compatible provider or another configured Hermes provider) and `model.default` (such as `claude-opus-5-5` or any developer-chosen model). Local `config.yaml` edits survive `hermes profile update` unless `--force-config` is passed (observed at runtime, spike `AI-003a`). Under E216, a developer-chosen fallback model also counts on `reviewer` (non-model edits to `reviewer`, such as rewriting `SOUL.md`, and `security-reviewer` remain excluded).
 
 ## Install steps from the hub checkout (plan section 1.6)
 
-Run these steps once a signed release tag `vX.Y.Z` is available (all seven profiles are authored under `profiles/`; `v1.0.0` is cut in `AI-003g`):
+Run these steps against a signed release tag `vX.Y.Z` (starting at `v1.0.0`):
 
-1. **Choose `Antigravity-Tools` or deliberate local fallback** as described above (assisted `Antigravity-Tools` setup arrives in `AI-003g`).
+1. **Prepare Google AI Studio (`gemini`) credentials or choose a deliberate local override** as described above (`GEMINI_API_KEY` or `GOOGLE_API_KEY`; paid API tier for `gemini-4-neon` and `gemini-4-carbon`, free or paid tier for `gemini-4-hydrogen`).
 2. **Pull, verify the signed tag, and install the six routed profiles (OQ-4 A):**
 
    ```sh
@@ -54,15 +54,17 @@ Run these steps once a signed release tag `vX.Y.Z` is available (all seven profi
 
    Run `hermes profile install` for each of `plan-author`, `builder`, `reviewer`, `researcher`, `docs-writer`, and `gate-runner` (observed at runtime in spike `AI-003a`). Omit `security-reviewer` on other developers' machines (OQ-3 A) and never wire it into `profile_routes` (OQ-6 D); Track 2 reviews escalate to the owner and require CVP access on the reviewer's own account.
 
-3. **Configure credentials per profile:** a profile under `~/.hermes/profiles/<name>` with zero rows for a provider borrows `~/.hermes/auth.json` read-only (read from Hermes 0.23.3 source, not run). For other keys (including a local `Antigravity-Tools` key), copy `.env.EXAMPLE` to `.env` or run:
+3. **Configure credentials per profile:** a profile under `~/.hermes/profiles/<name>` with zero rows for a provider borrows `~/.hermes/auth.json` read-only (read from Hermes 0.23.3 source, not run). Configure Google AI Studio once with `hermes auth add gemini`, or configure per profile via `.env` (`GEMINI_API_KEY` or `GOOGLE_API_KEY`) or:
 
    ```sh
-   hermes -p <name> auth add <provider>
+   hermes -p <name> auth add gemini
    ```
+
+   If you override `model.provider` locally in Step 4, substitute that provider ID for `gemini`.
 
 4. **Inspect or tune per-profile model and terminal policy (optional, or apply Step 1 fallback):** inspect `<profile>/config.yaml` or run `hermes -p <name> config get model` (`config get` not run in spike `AI-003a`; `config.yaml` update preservation observed at runtime in spike `AI-003a`).
 5. **Review shipped `SOUL.md`, skills, and cron jobs:** inspect `SOUL.md` (owner's base persona text from `base/SOUL.base.md` plus role section), confirm `skills.external_dirs`, and check `hermes -p <name> cron list` (profiles ship zero cron jobs; any shipped job installs `[paused]`, observed at runtime in `AI-003b` Part 1, stub endpoint).
-6. **Install and enable `advanced-delegation` in the orchestrator profile** (observed at runtime, spike `AI-003a`; plugin licence check still `NOT VERIFIED`):
+6. **Install and enable `advanced-delegation` in the orchestrator profile** (observed at runtime, spike `AI-003a`; **MIT License** validated in `NousResearch/hermes-official-plugins`, cleared for commercial internal use):
 
    ```sh
    hermes plugins install advanced-delegation --enable
@@ -75,7 +77,7 @@ Run these steps once a signed release tag `vX.Y.Z` is available (all seven profi
    ```
 
    Do not include `security-reviewer` in the allowlist.
-8. **Activate the new schema** (read from Hermes 0.23.3 source, not run): start a fresh session (`/new` or a new `hermes chat`) or apply live with `/delegation profile_routes --now` (one parent prompt-cache miss). Restart the gateway with `hermes gateway restart` if a gateway is running.
+8. **Activate the new schema** (read from Hermes 0.23.3 source, deferred to dogfooding with `gemini` after Anthropic 429 rate limits blocked Gate 2): start a fresh session (`/new` or a new `hermes chat`) or apply live with `/delegation profile_routes --now` (one parent prompt-cache miss). Restart the gateway with `hermes gateway restart` if a gateway is running.
 
 ## Local overrides and updates
 

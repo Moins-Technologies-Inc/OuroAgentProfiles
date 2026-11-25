@@ -2,7 +2,7 @@
 
 Living documentation for the `OuroAgentProfiles` repository (`tools/agent-profiles` inside OuroHub).
 
-Note: all seven profile distributions under `profiles/` are authored (`AI-003d` and `AI-003e`), and parent routing and shared skills setup are documented in [parent-routing.md](parent-routing.md) (`AI-003f`). Live verification (`AI-003b` Part 2) remains not run, and the assisted `Antigravity-Tools` provider setup guide is completed in slice `AI-003g` after its `NOT VERIFIED` items are checked.
+All seven profile distributions under `profiles/` are authored (`AI-003d`, `AI-003e`), ship with Google AI Studio (`gemini`) as the default provider and finalized `v1.0.0` guides (`AI-003g`), and document parent routing and shared skills setup in [parent-routing.md](parent-routing.md) (`AI-003f`). In `AI-003b` Part 2 (Gate 2), live unlisted-profile refusal was observed while live upstream model echo was blocked by Anthropic 429 rate limits and deferred to dogfooding with `gemini`.
 
 ## Pages
 

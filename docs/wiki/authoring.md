@@ -15,9 +15,9 @@
    Only three forms are allowed without quotes:
    - Lowercase `true` or `false`.
    - Non-negative decimal integers without leading zeros, signs, underscores, or dots (`0`, `4`, `4096`).
-   - Safe words starting with an ASCII letter followed by ASCII letters, digits, `_`, `.`, `/`, or `-`, not ending with `.`, and not a reserved word in any case (`builder`, `SOUL.md`, `Antigravity-Tools/gemini-4-neon`).
+   - Safe words starting with an ASCII letter followed by ASCII letters, digits, `_`, `.`, `/`, or `-`, not ending with `.`, and not a reserved word in any case (`builder`, `SOUL.md`, `gemini/gemini-4-neon`).
 4. **Everything else must be quoted:**
-   - Strings with spaces (`"TDD code writer"`), colons or URLs (`"http://127.0.0.1:8080/v1"`), version strings (`"0.1.0"`, `">=0.22.5"`), environment templates (`"${OUROHUB_DIR}/skills"`), negative numbers, floats, dates, indicator characters (`>`, `|`, `!`, `&`, `*`, `@`, etc.), and reserved words when meant as strings.
+   - Strings with spaces (`"TDD code writer"`), colons or URLs (`"https://example.invalid/v1"`), version strings (`"0.1.0"`, `">=0.22.5"`), environment templates (`"${OUROHUB_DIR}/skills"`), negative numbers, floats, dates, indicator characters (`>`, `|`, `!`, `&`, `*`, `@`, etc.), and reserved words when meant as strings.
    - Double quotes (`"..."`) allow only `\\` and `\"` escapes.
    - Single quotes (`'...'`) allow only `''` for a literal apostrophe.
    - Quoted values are always strings.
@@ -31,14 +31,15 @@
 ```yaml
 # Example profile configuration following the strict YAML subset
 model:
-  route: "Antigravity-Tools/gemini-4-neon"
-  base_url: "http://127.0.0.1:8080/v1"
+  provider: "gemini"
+  default: "gemini-4-neon"
   max_tokens: 4096
   stream: true
   debug: false
 tags: []
 notes:
   - "Quoted value with colon: allowed"
+  - "Quoted URL: https://example.invalid/v1"
   - 'Single-quoted value with owner''s apostrophe'
 skills:
   external_dirs:

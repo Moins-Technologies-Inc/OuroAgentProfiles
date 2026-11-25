@@ -91,8 +91,8 @@ def valid_config_yaml(persona_only: bool = False) -> str:
         )
     return (
         "model:\n"
-        "  provider: Antigravity-Tools\n"
-        "  default: gemini-4-neon-high\n"
+        "  provider: gemini\n"
+        "  default: gemini-4-neon\n"
         "skills:\n"
         '  external_dirs: ["${OUROHUB_DIR}/skills"]\n'
     )

@@ -2,7 +2,7 @@
 # Read-only is held by SOUL.md, the delegation brief, child terminal policy,
 # and post-task orchestrator diff checks (agent.disabled_toolsets is omitted).
 model:
-  provider: "Antigravity-Tools"
+  provider: "gemini"
   default: "gemini-4-hydrogen"
 skills:
   external_dirs: ["${OUROHUB_DIR}/skills"]

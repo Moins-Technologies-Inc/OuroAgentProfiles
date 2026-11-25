@@ -133,7 +133,7 @@ class TestDistributionManifest(ValidateProfilesTestBase):
             (
                 "# Realistic profile configuration\n"
                 "model:\n"
-                '  route: "Antigravity-Tools/gemini-4-neon-high"  # quoted slash route\n'
+                '  route: "gemini/gemini-4-neon"  # quoted slash route\n'
                 '  base_url: "http://127.0.0.1:8080/v1"\n'
                 "  max_tokens: 4096\n"
                 "  retries: 0\n"
