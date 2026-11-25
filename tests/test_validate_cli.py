@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import unittest
+from pathlib import Path
 
 from tests.fixture_helper import (
     FINDING_LINE_RE,
@@ -75,7 +76,14 @@ class TestValidFixturesAndCli(ValidateProfilesTestBase):
     def test_default_root_exits_0_on_worktree(self) -> None:
         rc, out, err = self.run_cli(None)
         self.assertEqual(rc, 0, f"stdout:\n{out}\nstderr:\n{err}")
-        self.assertIn("0 profiles checked, 0 findings", out)
+        profiles_dir = Path(__file__).resolve().parent.parent / "profiles"
+        expected = (
+            sum(1 for p in profiles_dir.iterdir() if p.is_dir())
+            if profiles_dir.is_dir()
+            else 0
+        )
+        noun = "profile" if expected == 1 else "profiles"
+        self.assertIn(f"{expected} {noun} checked, 0 findings", out)
 
     def test_output_format_exact(self) -> None:
         root = self.make_temp_dir()
