@@ -1,5 +1,5 @@
 name: docs-writer
-version: "0.1.0"
+version: "1.0.0"
 description: "Author and update user docs, wiki pages, READMEs, and migration guides from observed behaviour"
 hermes_requires: ">=0.22.5"
 env_requires:
