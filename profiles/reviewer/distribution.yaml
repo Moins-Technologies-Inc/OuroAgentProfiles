@@ -1,5 +1,5 @@
 name: reviewer
-version: "0.1.0"
+version: "1.0.0"
 description: "Independent standards and correctness code and plan reviewer (Track 1)"
 hermes_requires: ">=0.22.5"
 env_requires:

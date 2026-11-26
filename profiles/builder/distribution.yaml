@@ -1,5 +1,5 @@
 name: builder
-version: "0.1.0"
+version: "1.0.0"
 description: "Implement scoped features and review fix rounds under strict TDD"
 hermes_requires: ">=0.22.5"
 env_requires:

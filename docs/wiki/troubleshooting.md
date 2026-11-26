@@ -64,6 +64,12 @@ Documented failure modes for OuroHub Hermes agent profiles (plan `AI-003`, secti
 - **Symptom:** commit is blocked by `leakguard.py` naming `file:line` and rule.
 - **Fix:** unstage the offending file, ensure the path is ignored in `.gitignore`, and never use `--no-verify`.
 
+## `skills_list()` returns 0 skills in routed children (`${OUROHUB_DIR}/skills` unexpanded)
+
+- **Provenance:** observed at runtime during `v1.0.0` owner-machine live dogfooding across all six routed profiles; confirmed in Hermes `agent/skill_utils.py` (`os.path.expandvars()`).
+- **Symptom:** `hermes -p <type> skills list` shows the hub skills in a shell with `OUROHUB_DIR` exported, yet routed children report `0` skills (`skills_list()` returns `[]`).
+- **Fix:** Hermes expands `skills.external_dirs` against the Hermes worker process's `os.environ`, not a profile's local `.env`. Export `OUROHUB_DIR` in the login/systemd environment of the Hermes gateway daemon and run `hermes gateway restart`, or replace `${OUROHUB_DIR}/skills` with the local absolute `<hub checkout>/skills` path in each installed profile's `config.yaml` (preserved across `hermes profile update` unless `--force-config` is passed).
+
 ## Remote config mode enabled
 
 - **Provenance:** read from docs, not run.

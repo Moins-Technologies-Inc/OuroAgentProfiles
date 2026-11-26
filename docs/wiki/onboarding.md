@@ -9,7 +9,7 @@ All seven profiles under `profiles/` are authored (`AI-003d`, `AI-003e`) and the
 - Hermes Agent `>=0.22.5` (observed baseline: `v0.23.3+1038.g90f0dc6`).
 - File-based Hermes config (do not set `HERMES_CONFIG_BACKEND=remote`; remote config mode refuses `hermes profile install`, read from docs, not run).
 - `codebase-memory` MCP configured in the parent/orchestrator profile (routed children do not connect MCP servers declared only in a child's `mcp.json`, read from Hermes 0.23.3 source, not run). Keep `delegation.inherit_mcp_toolsets: true` in parent `config.yaml` for CLI mode.
-- `OUROHUB_DIR` exported in the shell or local `.env` pointing to your `<hub checkout>` so routed profiles can expand `${OUROHUB_DIR}/skills` without committing absolute paths (observed at runtime in `AI-003b` Part 1, stub endpoint).
+- `OUROHUB_DIR` exported in the Hermes process or gateway daemon's environment pointing to your `<hub checkout>` so routed profiles can expand `${OUROHUB_DIR}/skills` without committing absolute paths (observed at runtime in `AI-003b` Part 1, stub endpoint). Note (observed during `v1.0.0` live dogfooding): Hermes expands `skills.external_dirs` via `os.path.expandvars()` against the Hermes worker process's `os.environ`, not a profile's local `.env`. If you run a local gateway daemon without `OUROHUB_DIR` in the daemon's environment, either export `OUROHUB_DIR` in the daemon/login environment and restart the gateway, or replace `${OUROHUB_DIR}/skills` with the local absolute path in each installed profile's `config.yaml` (preserved across `hermes profile update` without `--force-config`).
 
 ## Shared skills folder (OQ-5 A)
 

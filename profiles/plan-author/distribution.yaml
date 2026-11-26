@@ -1,5 +1,5 @@
 name: plan-author
-version: "0.1.0"
+version: "1.0.0"
 description: "Write and revise per-feature plans, stubs, and owner decision briefs"
 hermes_requires: ">=0.22.5"
 env_requires:

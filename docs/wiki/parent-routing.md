@@ -50,11 +50,13 @@ skills:
 
 None of the seven profiles ships a `skills/` directory or copies skills from OuroHub.
 
-1. Set `OUROHUB_DIR` to your `<hub checkout>` in your shell environment or in each installed profile's local `.env` (never committed):
+1. Set `OUROHUB_DIR` to your `<hub checkout>` in the environment of the Hermes process or gateway daemon (never committed):
 
    ```sh
    export OUROHUB_DIR="<hub checkout>"
    ```
+
+   **Live dogfooding caveat (`v1.0.0`):** Hermes expands `skills.external_dirs` via `os.path.expandvars()` against the worker process's `os.environ`, **not** a profile's local `.env`. Under a running local gateway daemon whose environment does not export `OUROHUB_DIR`, `${OUROHUB_DIR}/skills` stays unexpanded and `skills_list()` silently returns `0` skills even when `OUROHUB_DIR` is set in `.env` or an interactive shell. Either export `OUROHUB_DIR` in the gateway/login environment and run `hermes gateway restart`, or set the local absolute `<hub checkout>/skills` path in each installed profile's `config.yaml` (preserved by `hermes profile update` without `--force-config`).
 
 2. Routed-child expansion of `${OUROHUB_DIR}/skills` and indexing into `<available_skills>` and `skills_list()` was **observed at runtime** (`AI-003b` Part 1, stub endpoint), satisfying OQ-5 A's condition.
 3. **Do not rely on workspace `.agents/skills/` for routed profiles:** in `AI-003b` Part 1 (stub endpoint), a repo's `.agents/skills/` was not shown to reach routed children (test-setup caveat: trust was recorded on the child profile and child working directory was not pinned). Routed profiles therefore load shared hub skills exclusively through `skills.external_dirs`.
