@@ -41,6 +41,7 @@ Full rules: OuroHub [AGENTS.md](https://github.com/Moins-Technologies-Inc/OuroHu
 - Work in a separate git worktree on `<type>/<issue>-<slug>`; never commit feature work on `main`.
 - Checkpoint commits and pushes on the branch at every sub-step (`wip(<stream-id>): <what> (#<issue>)`).
 - Merge into `main` only after review PASS and authorisation; `git pull --no-rebase` before pushing. Commit as `Fakhri Daniel Hammami <daniel@moins.tech>`.
+- Website sync (`moinstech2026`, OuroHub E520): on Phase 5 merge to `main`, whenever a new feature merges in a commercial app or a new public or commercial app is added, open an issue in `Moins-Technologies-Inc/moinstech2026` (labels: `feature` + priority `P0`–`P3`, default `P2`) with the feature or project description, source issue/plan link, and proposed designs for the owner to pick in chat or on GitHub (feeding new pages or `/work`; standard privacy rules apply).
 
 ## Hooks
 
