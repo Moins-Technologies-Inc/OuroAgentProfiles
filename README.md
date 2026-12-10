@@ -1,5 +1,7 @@
 # OuroAgentProfiles
 
+> **Archived:** This repository has been superseded by and consolidated into `OuroHarness` (`Moins-Technologies-Inc`). It is preserved publicly as a read-only historical snapshot of the `v1.0.0` Hermes Agent specialist profiles (`AI-003`).
+
 Private, hub-only repository holding versioned Hermes Agent subagent profile distributions for OuroHub's multi-agent workflow (plan `AI-003`). Mounted in OuroHub as a git submodule at `tools/agent-profiles` (OQ-1 A, OQ-4 A).
 
 See [AGENTS.md](AGENTS.md) for binding repository rules, [docs/wiki/README.md](docs/wiki/README.md) for onboarding, parent routing, releasing, and troubleshooting, and [docs/wiki/parent-routing.md](docs/wiki/parent-routing.md) for configuring `profile_routes` and shared skills.
